@@ -113,6 +113,8 @@ struct DecoderContext {
   AVPacket* encoder_packet;
   bool encoder_initialized;
   bool center_gain_logged;
+  bool center_limiter_logged;
+  nuvio_center::State center_gain_state;
 };
 
 static jmethodID growOutputBufferMethod;
@@ -461,6 +463,19 @@ DecoderContext* createContext(JNIEnv* env, const AVCodec* codec,
       return NULL;
     }
     LOGD("CENTER_TEST_V1_1: AC3/EAC3 decoder DRC disabled");
+    // V1.4: apply the source dialnorm to the decoded PCM. FFmpeg leaves it
+    // unapplied by default (target_level=0) while the AC-3 encoder writes
+    // dialnorm -31 (no attenuation downstream), so without this the transcode
+    // path played 4-7 dB louder than passthrough of the same track and spent
+    // that headroom before the centre gain. -31 reproduces exactly what the
+    // soundbar does in passthrough. Non-fatal: only the float decoder has it.
+    const int levelResult = av_opt_set_int(
+        codecContext->priv_data, "target_level", -31, 0);
+    if (levelResult < 0) {
+      logError("Set AC3/EAC3 target_level", levelResult);
+    } else {
+      LOGD("CENTER_TEST_V1_4: AC3/EAC3 dialnorm applied before transcode (target_level=-31)");
+    }
   }
   int result = avcodec_open2(codecContext, codec, NULL);
   if (result < 0) {
@@ -552,11 +567,20 @@ int decodePacket(DecoderContext* decoderContext, AVPacket* packet,
           &decoderContext->output_layout, AV_CHAN_FRONT_CENTER);
       float* centerPlane = centerIndex >= 0
           ? reinterpret_cast<float*>(converted_data[centerIndex]) : nullptr;
-      if (sourceCenter >= 0 && centerPlane &&
-          nuvio_center::apply(&centerPlane, 1, 0, convertedSamples, centerGainDb) &&
-          !decoderContext->center_gain_logged) {
-        LOGD("CENTER_TEST_V1_2: FC +%d dB, linear gain, no peak protection, AC3 5.1, index=%d", centerGainDb, centerIndex);
-        decoderContext->center_gain_logged = true;
+      if (sourceCenter >= 0 && centerPlane) {
+        const nuvio_center::Result gainResult = nuvio_center::process(
+            centerPlane, convertedSamples, centerGainDb,
+            decoderContext->encoder_context->sample_rate,
+            &decoderContext->center_gain_state);
+        if (gainResult != nuvio_center::kBypassed && !decoderContext->center_gain_logged) {
+          LOGD("CENTER_TEST_V1_4: FC +%d dB, ramped gain, safety limiter, AC3 5.1, index=%d",
+               centerGainDb, centerIndex);
+          decoderContext->center_gain_logged = true;
+        }
+        if (gainResult == nuvio_center::kLimited && !decoderContext->center_limiter_logged) {
+          LOGD("CENTER_TEST_V1_4: FC safety limiter engaged (boost reduced on a peak)");
+          decoderContext->center_limiter_logged = true;
+        }
       }
       int fifoWritten = av_audio_fifo_write(decoderContext->fifo, (void**)converted_data, convertedSamples);
 
@@ -873,6 +897,7 @@ void clearResampler(DecoderContext* decoderContext) {
   }
   decoderContext->downmix_normalization_enabled = false;
   decoderContext->has_center_mix_level = false;
+  nuvio_center::reset(&decoderContext->center_gain_state);
 
   // Free encoder resources on reset to allow reconfiguration with correct parameters
   if (decoderContext->encoder_context) {

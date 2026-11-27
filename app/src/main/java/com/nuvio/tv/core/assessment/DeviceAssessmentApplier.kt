@@ -162,7 +162,13 @@ object DeviceAssessmentApplier {
         dataStore.setDv7HandlingMode(Dv7HandlingMode.valueOf(snap.getString("dv7HandlingMode")))
         dataStore.setDv5ToDv81Enabled(snap.getBoolean("dv5ToDv81Enabled"))
         dataStore.setStripHdr10PlusSei(snap.getBoolean("stripHdr10PlusSei"))
-        dataStore.setForceOpticalPassthrough(snap.getBoolean("forceOpticalPassthrough"))
+        // Center fork: restore the exact gain. Older snapshots only have the
+        // boolean, which maps to the V1.1 behaviour (+4 dB or off).
+        if (snap.has("centerChannelGainDb")) {
+            dataStore.setCenterChannelGainDb(snap.getInt("centerChannelGainDb"))
+        } else {
+            dataStore.setForceOpticalPassthrough(snap.getBoolean("forceOpticalPassthrough"))
+        }
         // Guarded: snapshots written before the F5 setting existed lack this key,
         // and an unguarded getString would abort the whole restore.
         if (snap.has("deniedCodecHandling")) {
@@ -206,6 +212,7 @@ object DeviceAssessmentApplier {
         put("dv5ToDv81Enabled", s.dv5ToDv81Enabled)
         put("stripHdr10PlusSei", s.stripHdr10PlusSei)
         put("forceOpticalPassthrough", s.forceOpticalPassthrough)
+        put("centerChannelGainDb", s.centerChannelGainDb)
         put("deniedCodecHandling", s.deniedCodecHandling.name)
         put("allowAc3Passthrough", s.allowAc3Passthrough)
         put("allowEac3Passthrough", s.allowEac3Passthrough)

@@ -489,31 +489,23 @@ object DeviceAssessmentEngine {
                     else -> raw
                 }
             }
-        if (audioRoute != null && audioRoute.key.startsWith("type:hdmi")) {
-            items += AssessmentItem(
-                key = "force_ac3",
-                title = s(R.string.assessment_item_ac3),
-                currentValue = if (settings.forceOpticalPassthrough) on else off,
-                recommendedValue = off,
-                grounds = s(
-                    R.string.assessment_grounds_ac3_hdmi,
-                    audioRouteType ?: "HDMI",
-                    audioRoute.label
-                ),
-                tier = AssessmentTier.CALCULATED,
-                changeNeeded = settings.forceOpticalPassthrough
-            )
-        } else {
-            items += AssessmentItem(
-                key = "force_ac3",
-                title = s(R.string.assessment_item_ac3),
-                currentValue = if (settings.forceOpticalPassthrough) on else off,
-                recommendedValue = s(R.string.assessment_value_leave_as_is),
-                grounds = s(R.string.assessment_grounds_ac3_unknown),
-                tier = AssessmentTier.VERIFY,
-                changeNeeded = false
-            )
-        }
+        // Center fork: forced AC-3 IS the centre-gain route (gain > 0 enables it on
+        // any output, HDMI included). Upstream recommended switching it off on HDMI,
+        // which here silently zeroed the user's centre gain. Advisory only, never applied.
+        items += AssessmentItem(
+            key = "force_ac3",
+            title = s(R.string.audio_center_channel_gain),
+            currentValue = if (settings.centerChannelGainDb > 0) {
+                s(R.string.audio_center_channel_gain_value_db, settings.centerChannelGainDb)
+            } else off,
+            recommendedValue = s(R.string.assessment_value_leave_as_is),
+            grounds = s(
+                R.string.assessment_grounds_center_gain,
+                audioRouteType ?: audioRoute?.label ?: "-"
+            ),
+            tier = AssessmentTier.VERIFY,
+            changeNeeded = false
+        )
 
         // F5: denied-codec handling default per chain. Keyed on the max PCM channel
         // count the output negotiates - the one capability no playback failure can
@@ -969,10 +961,8 @@ object DeviceAssessmentEngine {
             // nt6: advisory-only rows - never machine-applied (see class doc).
             dv5ToDv81Enabled = null,
             stripHdr10PlusSei = null,
-            forceOpticalPassthrough = false.takeIf {
-                audioRoute != null && audioRoute.key.startsWith("type:hdmi") &&
-                    settings.forceOpticalPassthrough
-            },
+            // Center fork: never machine-applied; it is the centre-gain route.
+            forceOpticalPassthrough = null,
             deniedCodecHandling = deniedHandlingTarget?.takeIf {
                 settings.deniedCodecHandling != it
             },

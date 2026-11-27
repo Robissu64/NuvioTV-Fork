@@ -272,7 +272,8 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
             )
         }
 
-        if (isExoEngine || isMpvEngine) {
+        // The centre gain lives in the FFmpeg/ExoPlayer AC-3 path only; MPV ignores it.
+        if (isExoEngine) {
             item(key = "audio_center_channel_gain") {
                 SliderSettingsItem(
                     icon = Icons.Default.VolumeUp,

@@ -1,5 +1,14 @@
 # Handoff Nuvio — 04/10/2026
 
+## V1.4 (1363) — correções de áudio, 26/11/2026 (Claude Code)
+
+- Dialnorm: decodificador AC-3/E-AC-3 agora usa `target_level=-31` na rota de recodificação. Antes o FFmpeg ignorava o dialnorm da fonte e o encoder gravava -31, deixando a rota recodificada 4–7 dB mais alta que o passthrough (atrapalhava a comparação ligado/desligado e consumia margem). Log: `CENTER_TEST_V1_4: AC3/EAC3 dialnorm applied`.
+- Ganho da central (`center_gain.h`): mudança de ganho em rampa (sem estalo) e limitador de segurança sem latência que só devolve o reforço adicionado quando a central passaria de -0,5 dBFS. Abaixo disso o ganho é linear como na V1.2; nunca atenua o sinal original nem outros canais. Logs: `CENTER_TEST_V1_4: FC +N dB, ramped gain, safety limiter` e `FC safety limiter engaged`.
+- Avaliação do dispositivo não recomenda nem aplica mais desligar o AC-3 forçado (zerava o ganho em HDMI); o "desfazer" restaura o ganho exato.
+- Configurações: ganho da central oculto quando o player é só MPV (não tem efeito lá).
+- `tests/center_gain_test.cpp` reescrito (11 cenários); passou localmente com MSVC /W4 /WX. Build Android e teste na TV pendentes.
+- Nuvio Teste: versionCode 1363, versionName 0.9.0-center-v1.4-safe-gain. Assinar com `tools/sign_nuvio_test.py` e a chave existente.
+
 ## Estado atual para retomar no Codex ou ChatGPT Work
 
 ### Atualização prioritária — 07/10/2026, APKs assinados entregues (1362)

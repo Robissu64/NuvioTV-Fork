@@ -1860,6 +1860,7 @@
     <string name="audio_center_channel_gain">Center channel gain</string>
     <string name="audio_center_channel_gain_value_db">+%1$d dB</string>
     <string name="audio_center_channel_gain_sub">Boosts the real centre channel from 0 to +6 dB and re-encodes surround audio as AC-3 5.1.</string>
+    <string name="assessment_grounds_center_gain">Audio route: %1$s. In this build, forced AC-3 is the centre-gain route, so it is kept exactly as you set it.</string>
     <string name="audio_maintain_original_audio_on_downmix_title">Maintain original audio on downmix</string>
     <string name="audio_maintain_original_audio_on_downmix_subtitle">When disabled, downmix normalization can reduce overall volume.</string>
 

@@ -1,5 +1,13 @@
 # Teste experimental — Nuvio V1.3
 
+## V1.4 (1363) — o que conferir
+
+- Com o ganho em 0 dB, comparar o mesmo trecho com o passthrough normal (outra mídia/sessão em 0 dB): o volume geral agora deve ficar praticamente igual. Antes a rota recodificada soava mais alta.
+- Em +6 dB, numa cena de ação alta: a voz deve continuar mais presente, sem chiado/distorção na central. Em cenas calmas o ganho é o mesmo da V1.3.
+- Mudar o ganho durante a reprodução: a transição deve ser suave (sem estalo).
+- Rodar a Avaliação do dispositivo e aplicar as recomendações: o ganho da central não pode mudar.
+- Sony: conferir se o Night mode ainda tem efeito na rota recodificada (anotar).
+
 ## Ganho durante a reprodução — atualização 1362
 
 - Atualizar somente Nuvio Teste usando APK final assinado (mesma chave), sem desinstalar ou limpar dados. ARM64 somente se a instalação/sistema aceitar arm64-v8a; ARM32 também será entregue.
