@@ -64,7 +64,9 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
   private volatile boolean rendererEnabled;
   private volatile boolean downmixActive;
   private volatile boolean forceOpticalPassthrough;
-  private volatile int centerChannelGainDb;
+  private static final int[] NEUTRAL_MIX = new int[FfmpegAudioDecoder.MIXER_CHANNELS];
+  /** 5.1 mixer gains (FL, FR, FC, LFE, SL, SR), applied only while transcoding to AC-3. */
+  private volatile int[] channelGainsDb = NEUTRAL_MIX;
   private volatile Set<String> deniedTranscodeMimes = Collections.emptySet();
 
   public FfmpegAudioRenderer() {
@@ -208,7 +210,7 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
             outputLayoutName,
             outputEncoding);
     decoder.setUserCenterMixLevelDb(userCenterMixLevelDb);
-    decoder.setCenterGainDb(transcodeToAc3 && forceOpticalPassthrough ? centerChannelGainDb : 0);
+    decoder.setChannelGainsDb(transcodeToAc3 && forceOpticalPassthrough ? channelGainsDb : NEUTRAL_MIX);
     decoder.setDownmixNormalizationEnabled(downmixNormalizationEnabled);
     activeDecoder = decoder;
     TraceUtil.endSection();
@@ -261,14 +263,21 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
   public void setForceOpticalPassthrough(boolean enabled) {
     this.forceOpticalPassthrough = enabled;
     @Nullable FfmpegAudioDecoder decoder = activeDecoder;
-    if (decoder != null) decoder.setCenterGainDb(enabled ? centerChannelGainDb : 0);
+    if (decoder != null) decoder.setChannelGainsDb(enabled ? channelGainsDb : NEUTRAL_MIX);
   }
 
-  /** Sets the real centre-channel gain used while this renderer transcodes to AC-3. */
-  public void setCenterChannelGainDb(int db) {
-    centerChannelGainDb = Math.max(0, Math.min(6, db));
+  /**
+   * Sets the 5.1 mixer gains (dB, order FL, FR, FC, LFE, SL, SR) used while this renderer
+   * transcodes to AC-3. Applied live to the active decoder; values are clamped there.
+   */
+  public void setChannelGainsDb(@Nullable int[] gainsDb) {
+    int[] next = new int[FfmpegAudioDecoder.MIXER_CHANNELS];
+    if (gainsDb != null) {
+      System.arraycopy(gainsDb, 0, next, 0, Math.min(gainsDb.length, next.length));
+    }
+    channelGainsDb = next;
     @Nullable FfmpegAudioDecoder decoder = activeDecoder;
-    if (decoder != null) decoder.setCenterGainDb(forceOpticalPassthrough ? centerChannelGainDb : 0);
+    if (decoder != null) decoder.setChannelGainsDb(forceOpticalPassthrough ? next : NEUTRAL_MIX);
   }
 
   // The app calls this API; the source module previously lagged behind its AAR.

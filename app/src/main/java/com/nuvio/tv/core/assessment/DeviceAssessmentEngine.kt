@@ -494,9 +494,9 @@ object DeviceAssessmentEngine {
         // which here silently zeroed the user's centre gain. Advisory only, never applied.
         items += AssessmentItem(
             key = "force_ac3",
-            title = s(R.string.audio_center_channel_gain),
-            currentValue = if (settings.centerChannelGainDb > 0) {
-                s(R.string.audio_center_channel_gain_value_db, settings.centerChannelGainDb)
+            title = s(R.string.audio_speaker_mixer),
+            currentValue = if (!settings.speakerMix.isNeutral) {
+                settings.speakerMix.summary { com.nuvio.tv.ui.screens.player.speakerShortLabel(context, it) }
             } else off,
             recommendedValue = s(R.string.assessment_value_leave_as_is),
             grounds = s(

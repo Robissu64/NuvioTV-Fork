@@ -1717,11 +1717,12 @@ fun PlayerScreen(
             persistAmplification = uiState.persistAudioAmplification,
             centerMixLevelDb = uiState.centerMixLevelDb,
             isCenterMixAvailable = uiState.isCenterMixAvailable,
-            centerChannelGainDb = uiState.centerChannelGainDb,
-            isCenterChannelGainAvailable = uiState.isCenterChannelGainAvailable,
-            onCenterChannelGainChange = {
-                viewModel.onEvent(PlayerEvent.OnSetCenterChannelGainDb(it))
+            speakerMix = uiState.speakerMix,
+            isSpeakerMixAvailable = uiState.isSpeakerMixAvailable,
+            onSpeakerGainChange = { channel, db ->
+                viewModel.onEvent(PlayerEvent.OnSetSpeakerGainDb(channel, db))
             },
+            onSpeakerPresetApply = { viewModel.onEvent(PlayerEvent.OnApplySpeakerMixPreset(it)) },
             onTrackSelected = { viewModel.onEvent(PlayerEvent.OnSelectAudioTrack(it)) },
             onAudioDelayChange = { viewModel.onEvent(PlayerEvent.OnSetAudioDelayMs(it)) },
             onAmplificationChange = { viewModel.onEvent(PlayerEvent.OnSetAudioAmplificationDb(it)) },

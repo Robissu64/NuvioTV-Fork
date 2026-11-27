@@ -19,7 +19,8 @@ with zipfile.ZipFile(root / 'app/libs/lib-common-release.aar') as aar:
     media3.write_bytes(aar.read('classes.jar'))
 classpath += os.pathsep + str(media3)
 units = [
-    ('core/player', 'CenterChannelGainPolicy'),
+    ('core/player', 'SpeakerMix'),
+    ('core/player', 'SpeakerMixPolicy'),
     ('core/player', 'AudioPassthroughPolicy'),
     ('core/player', 'DeniedTranscodePlanner'),
     ('core/player', 'LocalSubtitleFiles'),

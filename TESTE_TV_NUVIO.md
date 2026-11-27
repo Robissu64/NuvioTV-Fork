@@ -1,5 +1,12 @@
 # Teste experimental — Nuvio V1.3
 
+## V1.5 (1364) — mixer 5.1
+
+- Áudio → "Mixer 5.1": alternar predefinições (Original → Diálogo → Noite → Cinema) e ouvir a diferença. O valor da central da V1.4 deve aparecer já aplicado.
+- Mexer em uma caixa de cada vez (ex.: Traseira esquerda -12 dB) e confirmar que só aquela caixa muda. Bom teste para conferir se cada canal chega na caixa certa.
+- Subwoofer (LFE) em +6 dB numa cena com graves: sem distorção.
+- Configurações → Áudio: a predefinição e as seis caixas devem mostrar os mesmos valores do player.
+
 ## V1.4 (1363) — o que conferir
 
 - Com o ganho em 0 dB, comparar o mesmo trecho com o passthrough normal (outra mídia/sessão em 0 dB): o volume geral agora deve ficar praticamente igual. Antes a rota recodificada soava mais alta.

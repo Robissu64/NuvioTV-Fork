@@ -122,8 +122,12 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setTunnelingEnabled(enabled)
     }
 
-    suspend fun setCenterChannelGainDb(db: Int) {
-        playerSettingsDataStore.setCenterChannelGainDb(db)
+    suspend fun setSpeakerGainDb(channel: com.nuvio.tv.core.player.SpeakerChannel, db: Int) {
+        playerSettingsDataStore.setSpeakerGainDb(channel, db)
+    }
+
+    suspend fun setSpeakerMix(mix: com.nuvio.tv.core.player.SpeakerMix) {
+        playerSettingsDataStore.setSpeakerMix(mix)
     }
 
     suspend fun setForceOpticalPassthrough(enabled: Boolean) {

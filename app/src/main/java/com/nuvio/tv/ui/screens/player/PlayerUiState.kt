@@ -102,8 +102,9 @@ data class PlayerUiState(
     val isAudioAmplificationAvailable: Boolean = false,
     val persistAudioAmplification: Boolean = false,
     val centerMixLevelDb: Int = 0,
-    val centerChannelGainDb: Int = 0,
-    val isCenterChannelGainAvailable: Boolean = false,
+    /** 5.1 mixer (AC-3 transcode path). */
+    val speakerMix: com.nuvio.tv.core.player.SpeakerMix = com.nuvio.tv.core.player.SpeakerMix(),
+    val isSpeakerMixAvailable: Boolean = false,
     val isCenterMixAvailable: Boolean = false,
     val showAudioOverlay: Boolean = false,
     val showSubtitleOverlay: Boolean = false,
@@ -289,7 +290,8 @@ sealed class PlayerEvent {
     data class OnSetAudioAmplificationDb(val db: Int) : PlayerEvent()
     data class OnSetPersistAudioAmplification(val enabled: Boolean) : PlayerEvent()
     data class OnSetCenterMixLevelDb(val db: Int) : PlayerEvent()
-    data class OnSetCenterChannelGainDb(val db: Int) : PlayerEvent()
+    data class OnSetSpeakerGainDb(val channel: com.nuvio.tv.core.player.SpeakerChannel, val db: Int) : PlayerEvent()
+    data class OnApplySpeakerMixPreset(val preset: com.nuvio.tv.core.player.SpeakerMixPreset) : PlayerEvent()
     data class OnSelectSubtitleTrack(val index: Int) : PlayerEvent()
     data object OnDisableSubtitles : PlayerEvent()
     data class OnSelectAddonSubtitle(val subtitle: Subtitle) : PlayerEvent()

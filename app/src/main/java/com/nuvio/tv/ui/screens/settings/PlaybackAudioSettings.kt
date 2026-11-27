@@ -76,7 +76,8 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
     onSetSkipSilence: (Boolean) -> Unit,
     onSetRememberAudioDelayPerDevice: (Boolean) -> Unit,
     onSetTunnelingEnabled: (Boolean) -> Unit,
-    onSetCenterChannelGainDb: (Int) -> Unit,
+    onSetSpeakerGainDb: (com.nuvio.tv.core.player.SpeakerChannel, Int) -> Unit,
+    onSetSpeakerMix: (com.nuvio.tv.core.player.SpeakerMix) -> Unit,
     onSetAllowAc3Passthrough: (Boolean) -> Unit,
     onSetAllowEac3Passthrough: (Boolean) -> Unit,
     onSetAllowTrueHdPassthrough: (Boolean) -> Unit,
@@ -274,20 +275,38 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
 
         // The centre gain lives in the FFmpeg/ExoPlayer AC-3 path only; MPV ignores it.
         if (isExoEngine) {
-            item(key = "audio_center_channel_gain") {
-                SliderSettingsItem(
+            val mix = playerSettings.speakerMix
+            val mixerEnabled = enabled && playerSettings.decoderPriority != 0
+            item(key = "audio_speaker_mixer_preset") {
+                NavigationSettingsItem(
                     icon = Icons.Default.VolumeUp,
-                    title = stringResource(R.string.audio_center_channel_gain),
-                    subtitle = stringResource(R.string.audio_center_channel_gain_sub),
-                    value = playerSettings.centerChannelGainDb,
-                    valueText = stringResource(R.string.audio_center_channel_gain_value_db, playerSettings.centerChannelGainDb),
-                    minValue = 0,
-                    maxValue = 6,
-                    step = 1,
-                    onValueChange = onSetCenterChannelGainDb,
+                    title = stringResource(R.string.audio_speaker_mixer) + " · " + stringResource(
+                        R.string.audio_speaker_preset,
+                        stringResource(com.nuvio.tv.ui.screens.player.speakerPresetNameRes(mix.preset))
+                    ),
+                    subtitle = stringResource(R.string.audio_speaker_mixer_sub) + " " +
+                        stringResource(R.string.audio_speaker_preset_sub),
+                    onClick = { onSetSpeakerMix(com.nuvio.tv.core.player.SpeakerMixPreset.after(mix).mix) },
                     onFocused = onItemFocused,
-                    enabled = enabled && playerSettings.decoderPriority != 0
+                    enabled = mixerEnabled,
+                    showChevron = false
                 )
+            }
+            com.nuvio.tv.core.player.SpeakerChannel.values().forEach { channel ->
+                item(key = "audio_speaker_mixer_${channel.name}") {
+                    SliderSettingsItem(
+                        icon = null,
+                        title = stringResource(com.nuvio.tv.ui.screens.player.speakerNameRes(channel)),
+                        value = mix[channel],
+                        valueText = com.nuvio.tv.core.player.SpeakerMix.formatDb(mix[channel]),
+                        minValue = com.nuvio.tv.core.player.SpeakerMix.MIN_DB,
+                        maxValue = com.nuvio.tv.core.player.SpeakerMix.MAX_DB,
+                        step = 1,
+                        onValueChange = { db -> onSetSpeakerGainDb(channel, db) },
+                        onFocused = onItemFocused,
+                        enabled = mixerEnabled
+                    )
+                }
             }
         }
 

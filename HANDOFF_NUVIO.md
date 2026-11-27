@@ -1,5 +1,14 @@
 # Handoff Nuvio — 04/10/2026
 
+## V1.5 (1364) — mixer 5.1, 27/11/2026 (Claude Code)
+
+- Ganho por caixa (FL, FR, C, LFE, SL, SR), de -12 a +6 dB cada, na mesma rota FFmpeg → AC-3 5.1. Ordem dos canais compartilhada entre `SpeakerMix.toArray()`, `FfmpegAudioDecoder.setChannelGainsDb` e `channel_gain.h` (JNI recebe `int[6]`).
+- `channel_gain.h` (antigo `center_gain.h`): rampa e limitador de segurança por canal; atenuação é linear pura. Log a cada mudança: `CENTER_TEST_V1_5: mixer FL.. FR.. C.. LFE.. SL.. SR.. dB`; limitador: `CENTER_TEST_V1_5: <canal> safety limiter engaged`.
+- Predefinições: Original (tudo 0), Diálogo (C +4), Noite (FL/FR -3, C +3, LFE -8, SL/SR -4), Cinema (C +2, LFE +3, SL/SR +2). Qualquer canal diferente de 0 ativa a rota AC-3 (primeira ativação recarrega; depois é ao vivo).
+- Persistência: a central mantém a chave `center_channel_gain_db` (migração automática da V1.4); novas chaves `speaker_mix_*_db`. `force_optical_passthrough` espelha "mixer ativo".
+- Player: Áudio → "Mixer 5.1 · <predefinição>" abre o painel com a predefinição e as seis caixas. Configurações: predefinição + seis controles.
+- Testes: C++ (mixer, inclusive atenuação e transições -12..+6) e 81 testes JVM passaram localmente.
+
 ## V1.4 (1363) — correções de áudio, 26/11/2026 (Claude Code)
 
 - Dialnorm: decodificador AC-3/E-AC-3 agora usa `target_level=-31` na rota de recodificação. Antes o FFmpeg ignorava o dialnorm da fonte e o encoder gravava -31, deixando a rota recodificada 4–7 dB mais alta que o passthrough (atrapalhava a comparação ligado/desligado e consumia margem). Log: `CENTER_TEST_V1_4: AC3/EAC3 dialnorm applied`.

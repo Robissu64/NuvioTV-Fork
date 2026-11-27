@@ -56,7 +56,8 @@ import java.util.List;
   @Nullable private final byte[] extraData;
   private final @C.PcmEncoding int outputEncoding;
   private volatile int userCenterMixLevelDb;
-  private volatile int centerGainDb;
+  /** 5.1 mixer gains in dB, order FL, FR, FC, LFE, SL, SR. Immutable snapshot. */
+  private volatile int[] channelGainsDb = new int[MIXER_CHANNELS];
   private volatile boolean downmixNormalizationEnabled;
   private int outputBufferSize;
 
@@ -144,7 +145,7 @@ import java.util.List;
             outputBufferSize,
             userCenterMixLevelDb,
             downmixNormalizationEnabled,
-            centerGainDb);
+            channelGainsDb);
     if (result == AUDIO_DECODER_ERROR_OTHER) {
       return new FfmpegDecoderException("Error decoding (see logcat).");
     } else if (result == AUDIO_DECODER_ERROR_INVALID_DATA) {
@@ -209,9 +210,23 @@ import java.util.List;
     return outputEncoding;
   }
 
-  /** Sets the real FC gain for the AC-3 transcode path, separate from downmix coefficients. */
-  public void setCenterGainDb(int db) {
-    centerGainDb = outputEncoding == C.ENCODING_AC3 ? Math.max(0, Math.min(6, db)) : 0;
+  /** Number of mixer channels (FL, FR, FC, LFE, SL, SR); shared with the JNI layer. */
+  public static final int MIXER_CHANNELS = 6;
+  public static final int MIXER_MIN_DB = -12;
+  public static final int MIXER_MAX_DB = 6;
+
+  /**
+   * Sets the per-speaker gains for the AC-3 transcode path (order FL, FR, FC, LFE, SL, SR),
+   * separate from downmix coefficients. Ignored (all 0 dB) unless this decoder encodes AC-3.
+   */
+  public void setChannelGainsDb(@Nullable int[] gainsDb) {
+    int[] next = new int[MIXER_CHANNELS];
+    if (outputEncoding == C.ENCODING_AC3 && gainsDb != null) {
+      for (int i = 0; i < MIXER_CHANNELS && i < gainsDb.length; i++) {
+        next[i] = Math.max(MIXER_MIN_DB, Math.min(MIXER_MAX_DB, gainsDb[i]));
+      }
+    }
+    channelGainsDb = next;
   }
 
   /** Sets the center-mix offset in dB relative to stream metadata or the default (-3 dB). */
@@ -356,7 +371,7 @@ import java.util.List;
       int outputSize,
       int userCenterMixLevelDb,
       boolean downmixNormalizationEnabled,
-      int centerGainDb);
+      int[] channelGainsDb);
 
   private native int ffmpegGetChannelCount(long context);
 

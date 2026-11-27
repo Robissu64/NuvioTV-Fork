@@ -1008,8 +1008,8 @@ internal fun PlayerRuntimeController.initializePlayer(
             val isBluetoothAudioOutput = currentAudioOutputRoute?.isBluetooth == true ||
                 AudioOutputRouteDetector.isBluetoothMediaOutput(context)
             // Force-optical must never win over Bluetooth: AC3/DTS AudioTrack to A2DP fails hard.
-            val isForcePassthroughActive = com.nuvio.tv.core.player.CenterChannelGainPolicy.forceAc3(
-                playerSettings.centerChannelGainDb,
+            val isForcePassthroughActive = com.nuvio.tv.core.player.SpeakerMixPolicy.forceAc3(
+                playerSettings.speakerMix,
                 centerGainAc3StreamUrl == url,
                 !isBluetoothAudioOutput && playerSettings.decoderPriority != 0
             )
@@ -1109,7 +1109,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 audioOutputChannels = effectiveAudioOutputChannels,
                 downmixNormalizationEnabled = !playerSettings.maintainOriginalAudioOnDownmix,
                 forceOpticalPassthrough = isForcePassthroughActive,
-                centerChannelGainDb = playerSettings.centerChannelGainDb,
+                channelGainsDb = playerSettings.speakerMix.toArray(),
                 deniedTranscodeMimes = deniedTranscodeMimes,
                 preferFfmpegAudio = preferFfmpegAudioActive,
                 matPassthroughEnabled = playerSettings.matPassthroughEnabled,
@@ -1126,7 +1126,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         audioOutputChannels = effectiveAudioOutputChannels,
                         downmixNormalizationEnabled = !playerSettings.maintainOriginalAudioOnDownmix,
                         forceOpticalPassthrough = isForcePassthroughActive,
-                        centerChannelGainDb = playerSettings.centerChannelGainDb,
+                        channelGainsDb = playerSettings.speakerMix.toArray(),
                         deniedTranscodeMimes = deniedTranscodeMimes
                     )
                     applyCenterMixLevel(_uiState.value.centerMixLevelDb)
@@ -2488,9 +2488,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                 centerGainRebuildInFlight = false
                 // A click while the new decoder was being created must not retain an old gain.
                 val latest = currentPlayerSettingsForReport
-                ffmpegAudioRenderer?.setCenterChannelGainDb(latest.centerChannelGainDb)
+                ffmpegAudioRenderer?.setChannelGainsDb(latest.speakerMix.toArray())
                 ffmpegAudioRenderer?.setForceOpticalPassthrough(
-                    isCenterGainRouteEligible(latest) && centerGainAc3StreamUrl == currentStreamUrl
+                    isSpeakerMixRouteEligible(latest) && centerGainAc3StreamUrl == currentStreamUrl
                 )
             }
         }
@@ -2724,7 +2724,7 @@ private class SubtitleOffsetRenderersFactory(
     private val audioOutputChannels: com.nuvio.tv.data.local.AudioOutputChannels,
     private val downmixNormalizationEnabled: Boolean,
     private val forceOpticalPassthrough: Boolean,
-    private val centerChannelGainDb: Int,
+    private val channelGainsDb: IntArray,
     private val deniedTranscodeMimes: Set<String>,
     private val preferFfmpegAudio: Boolean,
     private val matPassthroughEnabled: Boolean,
@@ -2979,7 +2979,7 @@ private class SubtitleOffsetRenderersFactory(
                 audioOutputChannels = audioOutputChannels,
                 downmixNormalizationEnabled = downmixNormalizationEnabled,
                 forceOpticalPassthrough = forceOpticalPassthrough,
-                centerChannelGainDb = centerChannelGainDb,
+                channelGainsDb = channelGainsDb,
                 deniedTranscodeMimes = deniedTranscodeMimes
             )
         }
@@ -2991,11 +2991,11 @@ private fun FfmpegAudioRenderer.applyDownmixSettings(
     audioOutputChannels: com.nuvio.tv.data.local.AudioOutputChannels,
     downmixNormalizationEnabled: Boolean,
     forceOpticalPassthrough: Boolean,
-    centerChannelGainDb: Int,
+    channelGainsDb: IntArray,
     deniedTranscodeMimes: Set<String>
 ) {
     setForceOpticalPassthrough(forceOpticalPassthrough)
-    setCenterChannelGainDb(centerChannelGainDb)
+    setChannelGainsDb(channelGainsDb)
     setDeniedTranscodeMimes(deniedTranscodeMimes)
     if (downmixEnabled) {
         setAudioOutputChannels(

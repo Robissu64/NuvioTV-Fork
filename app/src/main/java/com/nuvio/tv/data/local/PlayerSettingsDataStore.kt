@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.nuvio.tv.core.player.SpeakerChannel
+import com.nuvio.tv.core.player.SpeakerMix
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.player.LastPlaybackDiagnostics
 import kotlinx.coroutines.CoroutineScope
@@ -240,8 +242,8 @@ data class PlayerSettings(
     val audioOutputChannels: AudioOutputChannels = AudioOutputChannels.default,
     val maintainOriginalAudioOnDownmix: Boolean = true,
     val tunnelingEnabled: Boolean = false,
-    /** Real front-centre gain used by the Center Test AC-3 path (0 to +6 dB). */
-    val centerChannelGainDb: Int = 0,
+    /** 5.1 mixer: per-speaker gains for the AC-3 transcode path (-12 to +6 dB each). */
+    val speakerMix: SpeakerMix = SpeakerMix(),
     // Retained as the storage flag used by the V1.1 migration and AC-3 routing.
     val forceOpticalPassthrough: Boolean = false,
     // Per-format passthrough overrides. True (the default) delegates to the
@@ -565,8 +567,6 @@ class PlayerSettingsDataStore @Inject constructor(
         private const val AUDIO_AMPLIFICATION_DB_MAX = 10
         private const val CENTER_MIX_LEVEL_DB_MIN = -10
         private const val CENTER_MIX_LEVEL_DB_MAX = 30
-        private const val CENTER_CHANNEL_GAIN_DB_MIN = 0
-        private const val CENTER_CHANNEL_GAIN_DB_MAX = 6
     }
 
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
@@ -588,7 +588,41 @@ class PlayerSettingsDataStore @Inject constructor(
     private val downmixNormalizationEnabledLegacyKey =
         booleanPreferencesKey("downmix_normalization_enabled")
     private val tunnelingEnabledKey = booleanPreferencesKey("tunneling_enabled")
+    // The centre keeps its V1.2 key so existing gains carry over to the mixer.
     private val centerChannelGainDbKey = intPreferencesKey("center_channel_gain_db")
+    private val speakerMixFrontLeftKey = intPreferencesKey("speaker_mix_front_left_db")
+    private val speakerMixFrontRightKey = intPreferencesKey("speaker_mix_front_right_db")
+    private val speakerMixLfeKey = intPreferencesKey("speaker_mix_lfe_db")
+    private val speakerMixSurroundLeftKey = intPreferencesKey("speaker_mix_surround_left_db")
+    private val speakerMixSurroundRightKey = intPreferencesKey("speaker_mix_surround_right_db")
+
+    private fun speakerMixKey(channel: SpeakerChannel) = when (channel) {
+        SpeakerChannel.FRONT_LEFT -> speakerMixFrontLeftKey
+        SpeakerChannel.FRONT_RIGHT -> speakerMixFrontRightKey
+        SpeakerChannel.CENTER -> centerChannelGainDbKey
+        SpeakerChannel.LFE -> speakerMixLfeKey
+        SpeakerChannel.SURROUND_LEFT -> speakerMixSurroundLeftKey
+        SpeakerChannel.SURROUND_RIGHT -> speakerMixSurroundRightKey
+    }
+
+    private fun readSpeakerMix(prefs: androidx.datastore.preferences.core.Preferences) = SpeakerMix(
+        frontLeft = prefs[speakerMixFrontLeftKey] ?: 0,
+        frontRight = prefs[speakerMixFrontRightKey] ?: 0,
+        // V1.1 used only force_optical_passthrough and always applied +4 dB.
+        // If the centre key is absent, preserve that exact behaviour on upgrade.
+        center = prefs[centerChannelGainDbKey]
+            ?: if (prefs[forceOpticalPassthroughKey] ?: false) 4 else 0,
+        lfe = prefs[speakerMixLfeKey] ?: 0,
+        surroundLeft = prefs[speakerMixSurroundLeftKey] ?: 0,
+        surroundRight = prefs[speakerMixSurroundRightKey] ?: 0
+    ).clamped()
+
+    private fun writeSpeakerMix(prefs: androidx.datastore.preferences.core.MutablePreferences, mix: SpeakerMix) {
+        val clamped = mix.clamped()
+        for (channel in SpeakerChannel.values()) prefs[speakerMixKey(channel)] = clamped[channel]
+        // The legacy flag mirrors "mixer active", which arms the AC-3 route.
+        prefs[forceOpticalPassthroughKey] = !clamped.isNeutral
+    }
     private val forceOpticalPassthroughKey = booleanPreferencesKey("force_optical_passthrough")
     private val allowAc3PassthroughKey = booleanPreferencesKey("allow_ac3_passthrough")
     private val allowEac3PassthroughKey = booleanPreferencesKey("allow_eac3_passthrough")
@@ -964,13 +998,7 @@ class PlayerSettingsDataStore @Inject constructor(
                     prefs[maintainOriginalAudioOnDownmixKey]
                         ?: !(prefs[downmixNormalizationEnabledLegacyKey] ?: false),
                 tunnelingEnabled = prefs[tunnelingEnabledKey] ?: false,
-                // V1.1 used only force_optical_passthrough and always applied +4 dB.
-                // If this new key is absent, preserve that exact behaviour on upgrade.
-                centerChannelGainDb = (prefs[centerChannelGainDbKey]
-                    ?: if (prefs[forceOpticalPassthroughKey] ?: false) 4 else 0).coerceIn(
-                    CENTER_CHANNEL_GAIN_DB_MIN,
-                    CENTER_CHANNEL_GAIN_DB_MAX
-                ),
+                speakerMix = readSpeakerMix(prefs),
                 forceOpticalPassthrough = prefs[forceOpticalPassthroughKey] ?: false,
                 allowAc3Passthrough = prefs[allowAc3PassthroughKey] ?: true,
                 allowEac3Passthrough = prefs[allowEac3PassthroughKey] ?: true,
@@ -1227,25 +1255,27 @@ class PlayerSettingsDataStore @Inject constructor(
         }
     }
 
+    /**
+     * V1.1 boolean API, kept for old assessment snapshots: on = Dialogue preset
+     * (centre +4 dB), off = neutral mix.
+     */
     suspend fun setForceOpticalPassthrough(enabled: Boolean) {
         store().edit { prefs ->
-            prefs[forceOpticalPassthroughKey] = enabled
-            // Compatibility for device assessments and older callers that still
-            // use the V1.1 boolean API.
-            prefs[centerChannelGainDbKey] = if (enabled) 4 else 0
+            writeSpeakerMix(prefs, if (enabled) SpeakerMix(center = 4) else SpeakerMix())
         }
     }
 
+    /** Replaces the whole 5.1 mix (presets, assessment restore). */
+    suspend fun setSpeakerMix(mix: SpeakerMix) {
+        store().edit { prefs -> writeSpeakerMix(prefs, mix) }
+    }
+
     /**
-     * Replaces the V1.1 on/off control.  A non-zero gain enables the AC-3 path;
-     * zero disables it.  Writing both keys also makes the V1.1 migration one-way.
+     * Changes one speaker. Read-modify-write inside one edit, so rapid remote
+     * clicks on different speakers never overwrite each other.
      */
-    suspend fun setCenterChannelGainDb(db: Int) {
-        val gain = db.coerceIn(CENTER_CHANNEL_GAIN_DB_MIN, CENTER_CHANNEL_GAIN_DB_MAX)
-        store().edit { prefs ->
-            prefs[centerChannelGainDbKey] = gain
-            prefs[forceOpticalPassthroughKey] = gain > 0
-        }
+    suspend fun setSpeakerGainDb(channel: SpeakerChannel, db: Int) {
+        store().edit { prefs -> writeSpeakerMix(prefs, readSpeakerMix(prefs).with(channel, db)) }
     }
 
     suspend fun setAllowAc3Passthrough(allowed: Boolean) {

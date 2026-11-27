@@ -306,7 +306,8 @@ fun PlaybackSettingsContent(
                     coroutineScope.launch { viewModel.setRememberAudioDelayPerDevice(enabled) }
                 },
                 onSetTunnelingEnabled = { enabled -> coroutineScope.launch { viewModel.setTunnelingEnabled(enabled) } },
-                onSetCenterChannelGainDb = { db -> coroutineScope.launch { viewModel.setCenterChannelGainDb(db) } },
+                onSetSpeakerGainDb = { channel, db -> coroutineScope.launch { viewModel.setSpeakerGainDb(channel, db) } },
+                onSetSpeakerMix = { mix -> coroutineScope.launch { viewModel.setSpeakerMix(mix) } },
                 onSetAllowAc3Passthrough = { allowed -> coroutineScope.launch { viewModel.setAllowAc3Passthrough(allowed) } },
                 onSetAllowEac3Passthrough = { allowed -> coroutineScope.launch { viewModel.setAllowEac3Passthrough(allowed) } },
                 onSetAllowTrueHdPassthrough = { allowed -> coroutineScope.launch { viewModel.setAllowTrueHdPassthrough(allowed) } },

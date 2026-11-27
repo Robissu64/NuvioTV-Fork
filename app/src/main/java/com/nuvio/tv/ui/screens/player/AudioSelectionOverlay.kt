@@ -56,6 +56,12 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.core.player.SpeakerChannel
+import com.nuvio.tv.core.player.SpeakerMix
+import com.nuvio.tv.core.player.SpeakerMixPreset
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.util.languageCodeToName
 import java.util.Locale
@@ -71,9 +77,10 @@ internal fun AudioSelectionOverlay(
     isAmplificationAvailable: Boolean,
     centerMixLevelDb: Int,
     isCenterMixAvailable: Boolean,
-    centerChannelGainDb: Int,
-    isCenterChannelGainAvailable: Boolean,
-    onCenterChannelGainChange: (Int) -> Unit,
+    speakerMix: SpeakerMix,
+    isSpeakerMixAvailable: Boolean,
+    onSpeakerGainChange: (SpeakerChannel, Int) -> Unit,
+    onSpeakerPresetApply: (SpeakerMixPreset) -> Unit,
     persistAmplification: Boolean,
     onTrackSelected: (Int) -> Unit,
     onAudioDelayChange: (Int) -> Unit,
@@ -84,8 +91,7 @@ internal fun AudioSelectionOverlay(
     modifier: Modifier = Modifier
 ) {
     val tracksFocusRequester = remember { FocusRequester() }
-    val gainMinusFocusRequester = remember { FocusRequester() }
-    val gainPlusFocusRequester = remember { FocusRequester() }
+    val mixerPresetFocusRequester = remember { FocusRequester() }
     val delayMinusFocusRequester = remember { FocusRequester() }
     val delayPlusFocusRequester = remember { FocusRequester() }
     val ampMinusFocusRequester = remember { FocusRequester() }
@@ -168,13 +174,18 @@ internal fun AudioSelectionOverlay(
         captureKeys = false,
         contentPadding = PaddingValues(start = 44.dp, end = 44.dp, top = 28.dp, bottom = 28.dp)
     ) {
-        var editorOpen by remember { mutableStateOf(false) }
+        var panelMode by remember { mutableStateOf(AudioPanelMode.Tracks) }
+        // The mixer disappears when the route becomes ineligible (MPV, Bluetooth...).
+        LaunchedEffect(isSpeakerMixAvailable) {
+            if (!isSpeakerMixAvailable && panelMode == AudioPanelMode.Mixer) panelMode = AudioPanelMode.Tracks
+        }
+        val editorOpen = panelMode == AudioPanelMode.Adjustments
 
-        LaunchedEffect(editorOpen) {
-            if (editorOpen) {
-                runCatching { delayMinusFocusRequester.requestFocus() }
-            } else {
-                runCatching { tracksFocusRequester.requestFocus() }
+        LaunchedEffect(panelMode) {
+            when (panelMode) {
+                AudioPanelMode.Adjustments -> runCatching { delayMinusFocusRequester.requestFocus() }
+                AudioPanelMode.Mixer -> runCatching { mixerPresetFocusRequester.requestFocus() }
+                AudioPanelMode.Tracks -> runCatching { tracksFocusRequester.requestFocus() }
             }
         }
 
@@ -188,27 +199,16 @@ internal fun AudioSelectionOverlay(
         ) {
             PanelEyebrow(text = stringResource(R.string.audio_dialog_title))
 
-            if (isCenterChannelGainAvailable) {
-                val gain = centerChannelGainDb.coerceIn(0, 6)
-                AdjustmentSection(
-                    title = stringResource(R.string.audio_center_channel_gain),
-                    valueText = stringResource(R.string.audio_center_channel_gain_value_db, gain),
-                    helperText = stringResource(R.string.audio_center_channel_gain_player_hint),
-                    canDecrease = gain > 0,
-                    canIncrease = gain < 6,
-                    minusFocusRequester = gainMinusFocusRequester,
-                    plusFocusRequester = gainPlusFocusRequester,
-                    minusLeftFocusRequester = FocusRequester.Default,
-                    plusLeftFocusRequester = if (gain > 0) gainMinusFocusRequester else FocusRequester.Default,
-                    upFocusRequester = null,
-                    downFocusRequester = null,
-                    onDecrease = {
-                        onCenterChannelGainChange(gain - 1)
-                        if (gain == 1) runCatching { gainPlusFocusRequester.requestFocus() }
+            if (isSpeakerMixAvailable) {
+                val context = LocalContext.current
+                PanelActionRow(
+                    label = if (panelMode == AudioPanelMode.Mixer) {
+                        stringResource(R.string.panel_audio_back_to_tracks)
+                    } else {
+                        stringResource(R.string.audio_speaker_mixer_row, speakerMixStatus(context, speakerMix))
                     },
-                    onIncrease = {
-                        onCenterChannelGainChange(gain + 1)
-                        if (gain == 5) runCatching { gainMinusFocusRequester.requestFocus() }
+                    onClick = {
+                        panelMode = if (panelMode == AudioPanelMode.Mixer) AudioPanelMode.Tracks else AudioPanelMode.Mixer
                     }
                 )
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
@@ -220,12 +220,21 @@ internal fun AudioSelectionOverlay(
                 } else {
                     stringResource(R.string.panel_audio_adjustments)
                 },
-                onClick = { editorOpen = !editorOpen }
+                onClick = {
+                    panelMode = if (editorOpen) AudioPanelMode.Tracks else AudioPanelMode.Adjustments
+                }
             )
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
 
-            if (editorOpen) {
+            if (panelMode == AudioPanelMode.Mixer) {
+                SpeakerMixerContent(
+                    mix = speakerMix,
+                    presetFocusRequester = mixerPresetFocusRequester,
+                    onGainChange = onSpeakerGainChange,
+                    onPresetApply = onSpeakerPresetApply
+                )
+            } else if (editorOpen) {
                 AudioControlsContent(
                     audioDelayMs = audioDelayMs,
                     audioAmplificationDb = audioAmplificationDb,
@@ -711,6 +720,110 @@ private fun StepCard(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (enabled) Color.White else Color.White.copy(alpha = 0.35f)
+            )
+        }
+    }
+}
+
+private enum class AudioPanelMode { Tracks, Adjustments, Mixer }
+
+@Composable
+private fun SpeakerMixerContent(
+    mix: SpeakerMix,
+    presetFocusRequester: FocusRequester,
+    onGainChange: (SpeakerChannel, Int) -> Unit,
+    onPresetApply: (SpeakerMixPreset) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = NuvioTheme.spacing.xs, bottom = NuvioTheme.spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        PanelActionRow(
+            label = stringResource(R.string.audio_speaker_preset, stringResource(speakerPresetNameRes(mix.preset))),
+            onClick = { onPresetApply(SpeakerMixPreset.after(mix)) },
+            focusRequester = presetFocusRequester
+        )
+        for (channel in SpeakerChannel.values()) {
+            val db = mix[channel]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(speakerNameRes(channel)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = SpeakerMix.formatDb(db),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (db == 0) Color.White.copy(alpha = 0.7f) else Color.White
+                        )
+                    }
+                }
+                MixerStepCard(
+                    icon = Icons.Default.Remove,
+                    enabled = db > SpeakerMix.MIN_DB,
+                    onClick = { onGainChange(channel, db - 1) }
+                )
+                MixerStepCard(
+                    icon = Icons.Default.Add,
+                    enabled = db < SpeakerMix.MAX_DB,
+                    onClick = { onGainChange(channel, db + 1) }
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.audio_speaker_mixer_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.66f)
+        )
+    }
+}
+
+/** Like StepCard, but stays focusable at the limit so D-pad focus never jumps away. */
+@Composable
+private fun MixerStepCard(
+    icon: ImageVector,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = { if (enabled) onClick() },
+        modifier = Modifier.width(NuvioTheme.spacing.huge),
+        colors = CardDefaults.colors(
+            containerColor = Color.Transparent,
+            focusedContainerColor = Color.Transparent
+        ),
+        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        border = CardDefaults.border(
+            border = Border(
+                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White.copy(alpha = if (enabled) 0.18f else 0.06f)),
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White.copy(alpha = if (enabled) 1f else 0.4f)),
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            )
+        ),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) Color.White else Color.White.copy(alpha = 0.3f)
             )
         }
     }

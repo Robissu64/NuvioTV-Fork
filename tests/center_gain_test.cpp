@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "../ffmpeg-decoder-downmix/src/main/jni/center_gain.h"
+// File name kept for the existing CI step; it now covers the 5.1 mixer gains.
+#include "../ffmpeg-decoder-downmix/src/main/jni/channel_gain.h"
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -7,8 +8,8 @@
 #include <limits>
 #include <vector>
 
-using nuvio_center::State;
-using nuvio_center::process;
+using nuvio_gain::State;
+using nuvio_gain::process;
 
 static const int kRate = 48000;
 static const int kBlock = 1536;  // one AC-3 frame
@@ -26,8 +27,8 @@ static float maxAbs(const std::vector<float>& v) {
 }
 
 int main() {
-  const float gain4 = nuvio_center::dbToGain(4);
-  const float gain6 = nuvio_center::dbToGain(6);
+  const float gain4 = nuvio_gain::dbToGain(4);
+  const float gain6 = nuvio_gain::dbToGain(6);
 
   // 1. Moderate signal: exactly linear gain from the first block (no ramp on
   //    a fresh state), identical to V1.2 below the ceiling.
@@ -37,7 +38,7 @@ int main() {
     for (int i = 0; i < kBlock; ++i) block[i] = 0.25f * std::sin(i * 0.05f);
     std::vector<float> original = block;
     process(block.data(), kBlock, db, kRate, &s);
-    const float g = nuvio_center::dbToGain(db);
+    const float g = nuvio_gain::dbToGain(db);
     for (int i = 0; i < kBlock; ++i) assert(std::fabs(block[i] - original[i] * g) < 1e-6f);
   }
 
@@ -45,7 +46,7 @@ int main() {
   {
     State s = fresh();
     float samples[] = {0.5f, -1.5f, std::numeric_limits<float>::quiet_NaN()};
-    assert(process(samples, 3, 0, kRate, &s) == nuvio_center::kBypassed);
+    assert(process(samples, 3, 0, kRate, &s) == nuvio_gain::kBypassed);
     assert(samples[0] == 0.5f && samples[1] == -1.5f && std::isnan(samples[2]));
   }
 
@@ -53,20 +54,33 @@ int main() {
   {
     State s = fresh();
     float x[] = {0.1f};
-    assert(process(nullptr, 1, 4, kRate, &s) == nuvio_center::kBypassed);
-    assert(process(x, 0, 4, kRate, &s) == nuvio_center::kBypassed);
-    assert(process(x, 1, 4, kRate, nullptr) == nuvio_center::kBypassed);
+    assert(process(nullptr, 1, 4, kRate, &s) == nuvio_gain::kBypassed);
+    assert(process(x, 0, 4, kRate, &s) == nuvio_gain::kBypassed);
+    assert(process(x, 1, 4, kRate, nullptr) == nuvio_gain::kBypassed);
     assert(x[0] == 0.1f);
   }
 
-  // 4. Clamp: +30 dB behaves as +6 dB; negative behaves as 0 dB.
+  // 4. Clamp: +30 dB behaves as +6 dB; -40 dB behaves as -12 dB.
   {
     State a = fresh(), b = fresh();
     float x[] = {0.1f}, y[] = {0.1f};
     process(x, 1, 30, kRate, &a);
-    process(y, 1, -3, kRate, &b);
+    process(y, 1, -40, kRate, &b);
     assert(std::fabs(x[0] - 0.1f * gain6) < 1e-6f);
-    assert(y[0] == 0.1f);
+    assert(std::fabs(y[0] - 0.1f * nuvio_gain::dbToGain(-12)) < 1e-6f);
+  }
+
+  // 4b. Attenuation is exactly linear, even for loud or above-ceiling input:
+  //     the limiter never engages and never raises the gain back to unity.
+  for (int db = -12; db < 0; ++db) {
+    State s = fresh();
+    std::vector<float> block(kBlock);
+    for (int i = 0; i < kBlock; ++i) block[i] = 0.99f * std::sin(i * 0.05f);
+    std::vector<float> original = block;
+    assert(process(block.data(), kBlock, db, kRate, &s) == nuvio_gain::kApplied);
+    const float g = nuvio_gain::dbToGain(db);
+    for (int i = 0; i < kBlock; ++i) assert(std::fabs(block[i] - original[i] * g) < 1e-6f);
+    assert(std::fabs(s.gain - g) < 1e-6f);
   }
 
   // 5. Safety limiter: loud centre never exceeds the ceiling after the
@@ -77,10 +91,10 @@ int main() {
       std::vector<float> block(kBlock);
       for (int i = 0; i < kBlock; ++i) block[i] = 0.8f * std::sin((frame * kBlock + i) * 0.03f);
       std::vector<float> original = block;
-      nuvio_center::Result r = process(block.data(), kBlock, 6, kRate, &s);
-      assert(r == nuvio_center::kLimited);
+      nuvio_gain::Result r = process(block.data(), kBlock, 6, kRate, &s);
+      assert(r == nuvio_gain::kLimited);
       for (int i = 0; i < kBlock; ++i) {
-        assert(std::fabs(block[i]) <= std::fmax(nuvio_center::kCeiling, std::fabs(original[i])) + 1e-6f);
+        assert(std::fabs(block[i]) <= std::fmax(nuvio_gain::kCeiling, std::fabs(original[i])) + 1e-6f);
         assert(std::fabs(block[i]) + 1e-6f >= std::fabs(original[i]));  // boost only taken back
         assert(block[i] * original[i] >= 0.0f);                          // polarity preserved
       }
@@ -116,7 +130,7 @@ int main() {
   //    beyond what the signal itself does, and each setting is eventually exact.
   {
     State s = fresh();
-    const int settings[] = {0, 4, 6, 0, 6};
+    const int settings[] = {0, 4, 6, 0, 6, -12, 3, -6, 0};
     for (int db : settings) {
       float previousGain = s.initialized ? s.gain : 1.0f;
       for (int frame = 0; frame < 60; ++frame) {
@@ -130,7 +144,7 @@ int main() {
         }
         previousGain = dc.back() / 0.2f;
       }
-      assert(std::fabs(s.gain - nuvio_center::dbToGain(db)) < 1e-5f);
+      assert(std::fabs(s.gain - nuvio_gain::dbToGain(db)) < 1e-5f);
     }
   }
 
@@ -147,7 +161,7 @@ int main() {
     State s = fresh();
     std::vector<float> loud(kBlock, 0.7f);
     process(loud.data(), kBlock, 6, kRate, &s);
-    nuvio_center::reset(&s);
+    nuvio_gain::reset(&s);
     float x[] = {0.1f};
     process(x, 1, 4, kRate, &s);
     assert(std::fabs(x[0] - 0.1f * gain4) < 1e-6f);
@@ -161,12 +175,12 @@ int main() {
     std::vector<float> burst(kBlock);
     for (int i = 0; i < kBlock; ++i) burst[i] = (i % 2 ? -0.9f : 0.9f);
     process(burst.data(), kBlock, 6, kRate, &s);
-    std::vector<float> tail(burst.begin() + nuvio_center::kAttackSamples, burst.end());
-    assert(maxAbs(tail) <= nuvio_center::kCeiling + 1e-6f);
-    assert(maxAbs(burst) <= nuvio_center::kCeiling + 1e-6f);  // attack window capped too
+    std::vector<float> tail(burst.begin() + nuvio_gain::kAttackSamples, burst.end());
+    assert(maxAbs(tail) <= nuvio_gain::kCeiling + 1e-6f);
+    assert(maxAbs(burst) <= nuvio_gain::kCeiling + 1e-6f);  // attack window capped too
   }
 
-  std::cout << "PASS: linear below ceiling; bypass; clamps; safety limiter; release; "
+  std::cout << "PASS: linear below ceiling; attenuation; bypass; clamps; safety limiter; release; "
                "smooth live changes; non-finite; reset\n";
   return 0;
 }

@@ -164,8 +164,16 @@ object DeviceAssessmentApplier {
         dataStore.setStripHdr10PlusSei(snap.getBoolean("stripHdr10PlusSei"))
         // Center fork: restore the exact gain. Older snapshots only have the
         // boolean, which maps to the V1.1 behaviour (+4 dB or off).
-        if (snap.has("centerChannelGainDb")) {
-            dataStore.setCenterChannelGainDb(snap.getInt("centerChannelGainDb"))
+        if (snap.has("speakerMix")) {
+            val m = snap.getJSONObject("speakerMix")
+            dataStore.setSpeakerMix(
+                com.nuvio.tv.core.player.SpeakerMix(
+                    frontLeft = m.optInt("fl"), frontRight = m.optInt("fr"), center = m.optInt("c"),
+                    lfe = m.optInt("lfe"), surroundLeft = m.optInt("sl"), surroundRight = m.optInt("sr")
+                )
+            )
+        } else if (snap.has("centerChannelGainDb")) {
+            dataStore.setSpeakerMix(com.nuvio.tv.core.player.SpeakerMix(center = snap.getInt("centerChannelGainDb")))
         } else {
             dataStore.setForceOpticalPassthrough(snap.getBoolean("forceOpticalPassthrough"))
         }
@@ -212,7 +220,11 @@ object DeviceAssessmentApplier {
         put("dv5ToDv81Enabled", s.dv5ToDv81Enabled)
         put("stripHdr10PlusSei", s.stripHdr10PlusSei)
         put("forceOpticalPassthrough", s.forceOpticalPassthrough)
-        put("centerChannelGainDb", s.centerChannelGainDb)
+        put("speakerMix", JSONObject().apply {
+            put("fl", s.speakerMix.frontLeft); put("fr", s.speakerMix.frontRight)
+            put("c", s.speakerMix.center); put("lfe", s.speakerMix.lfe)
+            put("sl", s.speakerMix.surroundLeft); put("sr", s.speakerMix.surroundRight)
+        })
         put("deniedCodecHandling", s.deniedCodecHandling.name)
         put("allowAc3Passthrough", s.allowAc3Passthrough)
         put("allowEac3Passthrough", s.allowEac3Passthrough)

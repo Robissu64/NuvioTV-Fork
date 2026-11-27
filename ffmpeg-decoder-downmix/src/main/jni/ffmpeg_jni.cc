@@ -26,7 +26,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include "center_gain.h"
+#include "channel_gain.h"
 
 extern "C" {
 #ifdef __cplusplus
@@ -112,10 +112,20 @@ struct DecoderContext {
   AVFrame* encoder_frame;
   AVPacket* encoder_packet;
   bool encoder_initialized;
-  bool center_gain_logged;
-  bool center_limiter_logged;
-  nuvio_center::State center_gain_state;
+  // 5.1 mixer (V1.5): per-channel gain state, last logged gains (so each
+  // change shows up once in logcat) and one-shot limiter log per channel.
+  nuvio_gain::State channel_gain_state[nuvio_gain::kMixerChannels];
+  int logged_gains_db[nuvio_gain::kMixerChannels];
+  bool gains_logged_once;
+  bool limiter_logged[nuvio_gain::kMixerChannels];
 };
+
+// Order shared with Java/Kotlin: FL, FR, FC, LFE, SL, SR.
+static const AVChannel kMixerChannelIds[nuvio_gain::kMixerChannels] = {
+    AV_CHAN_FRONT_LEFT, AV_CHAN_FRONT_RIGHT, AV_CHAN_FRONT_CENTER,
+    AV_CHAN_LOW_FREQUENCY, AV_CHAN_SIDE_LEFT, AV_CHAN_SIDE_RIGHT};
+static const char* const kMixerChannelNames[nuvio_gain::kMixerChannels] = {
+    "FL", "FR", "C", "LFE", "SL", "SR"};
 
 static jmethodID growOutputBufferMethod;
 
@@ -152,7 +162,7 @@ int decodePacket(DecoderContext* decoderContext, AVPacket* packet,
                  uint8_t* outputBuffer, int outputSize,
                  jint userCenterMixLevelDb,
                  jboolean downmixNormalizationEnabled,
-                 jint centerGainDb,
+                 const int* channelGainsDb,
                  GrowOutputBufferCallback growBuffer);
 
 /**
@@ -269,7 +279,7 @@ AUDIO_DECODER_FUNC(jint, ffmpegDecode, jlong context, jobject inputData,
                    jobject outputData, jint outputSize,
                    jint userCenterMixLevelDb,
                    jboolean downmixNormalizationEnabled,
-                   jint centerGainDb) {
+                   jintArray channelGainsDb) {
   if (!context) {
     LOGE("Context must be non-NULL.");
     return -1;
@@ -295,11 +305,21 @@ AUDIO_DECODER_FUNC(jint, ffmpegDecode, jlong context, jobject inputData,
   }
   packet->data = inputBuffer;
   packet->size = inputSize;
+  // Mixer gains (FL, FR, FC, LFE, SL, SR). Missing/short array = all 0 dB.
+  int gains[nuvio_gain::kMixerChannels] = {0, 0, 0, 0, 0, 0};
+  if (channelGainsDb &&
+      env->GetArrayLength(channelGainsDb) >= nuvio_gain::kMixerChannels) {
+    jint values[nuvio_gain::kMixerChannels];
+    env->GetIntArrayRegion(channelGainsDb, 0, nuvio_gain::kMixerChannels, values);
+    for (int i = 0; i < nuvio_gain::kMixerChannels; ++i) {
+      gains[i] = nuvio_gain::clampDb(values[i]);
+    }
+  }
   const int ret =
       decodePacket((DecoderContext*)context, packet, outputBuffer, outputSize,
                    userCenterMixLevelDb,
                    downmixNormalizationEnabled,
-                   centerGainDb,
+                   gains,
                    GrowOutputBufferCallback{env, thiz, decoderOutputBuffer});
   av_packet_free(&packet);
   return ret;
@@ -490,7 +510,7 @@ int decodePacket(DecoderContext* decoderContext, AVPacket* packet,
                  uint8_t* outputBuffer, int outputSize,
                  jint userCenterMixLevelDb,
                  jboolean downmixNormalizationEnabled,
-                 jint centerGainDb,
+                 const int* channelGainsDb,
                  GrowOutputBufferCallback growBuffer) {
   AVCodecContext* codecContext = decoderContext->codec_context;
   int result = avcodec_send_packet(codecContext, packet);
@@ -559,28 +579,34 @@ int decodePacket(DecoderContext* decoderContext, AVPacket* packet,
         return AUDIO_DECODER_ERROR_INVALID_DATA;
       }
 
-      // Look up FC by layout, never assume that channel index 2 is the center.
-      // Do not boost a synthesized center for stereo/unknown inputs without FC.
-      const int sourceCenter = av_channel_layout_index_from_channel(
-          &decoderContext->input_layout, AV_CHAN_FRONT_CENTER);
-      const int centerIndex = av_channel_layout_index_from_channel(
-          &decoderContext->output_layout, AV_CHAN_FRONT_CENTER);
-      float* centerPlane = centerIndex >= 0
-          ? reinterpret_cast<float*>(converted_data[centerIndex]) : nullptr;
-      if (sourceCenter >= 0 && centerPlane) {
-        const nuvio_center::Result gainResult = nuvio_center::process(
-            centerPlane, convertedSamples, centerGainDb,
-            decoderContext->encoder_context->sample_rate,
-            &decoderContext->center_gain_state);
-        if (gainResult != nuvio_center::kBypassed && !decoderContext->center_gain_logged) {
-          LOGD("CENTER_TEST_V1_4: FC +%d dB, ramped gain, safety limiter, AC3 5.1, index=%d",
-               centerGainDb, centerIndex);
-          decoderContext->center_gain_logged = true;
+      // 5.1 mixer: each speaker is found by layout, never by a fixed index.
+      // Channels absent from the source are silent, so their gain is moot.
+      const int encoderRate = decoderContext->encoder_context->sample_rate;
+      for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
+        const int index = av_channel_layout_index_from_channel(
+            &decoderContext->output_layout, kMixerChannelIds[k]);
+        if (index < 0 || index >= nb_channels) continue;
+        const nuvio_gain::Result gainResult = nuvio_gain::process(
+            reinterpret_cast<float*>(converted_data[index]), convertedSamples,
+            channelGainsDb[k], encoderRate, &decoderContext->channel_gain_state[k]);
+        if (gainResult == nuvio_gain::kLimited && !decoderContext->limiter_logged[k]) {
+          LOGD("CENTER_TEST_V1_5: %s safety limiter engaged (boost reduced on a peak)",
+               kMixerChannelNames[k]);
+          decoderContext->limiter_logged[k] = true;
         }
-        if (gainResult == nuvio_center::kLimited && !decoderContext->center_limiter_logged) {
-          LOGD("CENTER_TEST_V1_4: FC safety limiter engaged (boost reduced on a peak)");
-          decoderContext->center_limiter_logged = true;
+      }
+      bool gainsChanged = !decoderContext->gains_logged_once;
+      for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
+        if (decoderContext->logged_gains_db[k] != channelGainsDb[k]) gainsChanged = true;
+      }
+      if (gainsChanged) {
+        LOGD("CENTER_TEST_V1_5: mixer FL%+d FR%+d C%+d LFE%+d SL%+d SR%+d dB, AC3 5.1",
+             channelGainsDb[0], channelGainsDb[1], channelGainsDb[2],
+             channelGainsDb[3], channelGainsDb[4], channelGainsDb[5]);
+        for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
+          decoderContext->logged_gains_db[k] = channelGainsDb[k];
         }
+        decoderContext->gains_logged_once = true;
       }
       int fifoWritten = av_audio_fifo_write(decoderContext->fifo, (void**)converted_data, convertedSamples);
 
@@ -897,7 +923,9 @@ void clearResampler(DecoderContext* decoderContext) {
   }
   decoderContext->downmix_normalization_enabled = false;
   decoderContext->has_center_mix_level = false;
-  nuvio_center::reset(&decoderContext->center_gain_state);
+  for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
+    nuvio_gain::reset(&decoderContext->channel_gain_state[k]);
+  }
 
   // Free encoder resources on reset to allow reconfiguration with correct parameters
   if (decoderContext->encoder_context) {

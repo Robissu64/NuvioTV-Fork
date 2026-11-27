@@ -1564,9 +1564,17 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                 )
             }
         }
-        is PlayerEvent.OnSetCenterChannelGainDb -> {
-            if (_uiState.value.isCenterChannelGainAvailable) {
-                scope.launch { playerSettingsDataStore.setCenterChannelGainDb(event.db) }
+        is PlayerEvent.OnSetSpeakerGainDb -> {
+            if (_uiState.value.isSpeakerMixAvailable) {
+                // Optimistic UI update; the persisted value comes back through the settings flow.
+                _uiState.update { it.copy(speakerMix = it.speakerMix.with(event.channel, event.db)) }
+                scope.launch { playerSettingsDataStore.setSpeakerGainDb(event.channel, event.db) }
+            }
+        }
+        is PlayerEvent.OnApplySpeakerMixPreset -> {
+            if (_uiState.value.isSpeakerMixAvailable) {
+                _uiState.update { it.copy(speakerMix = event.preset.mix) }
+                scope.launch { playerSettingsDataStore.setSpeakerMix(event.preset.mix) }
             }
         }
         is PlayerEvent.OnSetCenterMixLevelDb -> {
