@@ -102,7 +102,7 @@ jobs:
           ./gradlew :app:assembleFullDebug -PuseLocalFfmpegDecoder=true \
             --no-daemon --max-workers=2 \
             -Pkotlin.compiler.execution.strategy=in-process \
-            '-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8' \
+            '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8' \
             --stacktrace
 
       - name: Upload APKs
