@@ -1,5 +1,11 @@
 # Teste experimental — Nuvio V1.3
 
+## V1.6 (1365) — tom de teste, upmix e preservar dinâmica
+
+- Tom de teste: com um preset diferente de Original e o filme rodando, abrir Áudio → Mixer 5.1 e apertar o botão de onda de cada caixa. Deve soar um chiado só naquela caixa; apertar de novo (ou outra caixa) troca/desliga. Para sozinho em 30 s e ao fechar o mixer.
+- Upmix: ligar "Expandir estéreo para 5.1" e abrir algo com áudio estéreo (2.0). Pode recarregar uma vez. Conferir voz na central, ambiência nas traseiras e grave no subwoofer; o mixer deve agir nesse conteúdo. Conferir se a voz continua sincronizada com a boca.
+- Preservar dinâmica: ligar com Diálogo (C +4). Tudo deve ficar ~4 dB mais baixo, com a voz igualmente destacada; subir 2–3 pontos na soundbar. Numa explosão, o reforço não deve "afundar".
+
 ## V1.5 (1364) — mixer 5.1
 
 - Áudio → "Mixer 5.1": alternar predefinições (Original → Diálogo → Noite → Cinema) e ouvir a diferença. O valor da central da V1.4 deve aparecer já aplicado.

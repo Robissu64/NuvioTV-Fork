@@ -1738,6 +1738,18 @@
     <string name="audio_speaker_short_lfe">Sub</string>
     <string name="audio_speaker_short_surround_left">TE</string>
     <string name="audio_speaker_short_surround_right">TD</string>
+    <string name="audio_speaker_on">Ligado</string>
+    <string name="audio_speaker_off">Desligado</string>
+    <string name="audio_speaker_preserve_dynamics">Preservar dinâmica: %1$s</string>
+    <string name="audio_speaker_preserve_dynamics_title">Preservar dinâmica</string>
+    <string name="audio_speaker_preserve_dynamics_sub">Em vez de subir uma caixa, abaixa as outras na mesma proporção. O equilíbrio fica idêntico e picos como explosões nunca são limitados; suba o volume da soundbar para compensar.</string>
+    <string name="audio_speaker_preserve_dynamics_shift">Mixagem %1$d dB mais baixa: suba o volume da soundbar para compensar.</string>
+    <string name="audio_stereo_upmix">Expandir estéreo para 5.1: %1$s</string>
+    <string name="audio_stereo_upmix_title">Expandir estéreo para 5.1</string>
+    <string name="audio_stereo_upmix_sub">Espalha filmes e séries que só têm áudio estéreo por todas as caixas: vozes na central, ambiência nas traseiras, graves no subwoofer. Vale para faixas estéreo, e o mixer passa a funcionar nelas também.</string>
+    <string name="audio_speaker_test_cd">Tom de teste</string>
+    <string name="audio_speaker_test_playing">Tom de teste em %1$s. Toca com o vídeo rodando e para sozinho em 30 s.</string>
+    <string name="audio_speaker_test_needs_route">O tom de teste precisa do caminho 5.1: escolha um preset diferente de Original ou ligue Expandir estéreo, com o vídeo rodando.</string>
     <string name="audio_maintain_original_audio_on_downmix_title">Manter volume original na mixagem</string>
     <string name="audio_maintain_original_audio_on_downmix_subtitle">Se desativado, a normalização da mixagem pode reduzir o volume geral do áudio.</string>
 

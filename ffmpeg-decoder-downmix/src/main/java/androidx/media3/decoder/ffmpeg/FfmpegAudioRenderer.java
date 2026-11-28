@@ -67,6 +67,10 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
   private static final int[] NEUTRAL_MIX = new int[FfmpegAudioDecoder.MIXER_CHANNELS];
   /** 5.1 mixer gains (FL, FR, FC, LFE, SL, SR), applied only while transcoding to AC-3. */
   private volatile int[] channelGainsDb = NEUTRAL_MIX;
+  /** V1.6: stereo sources are upmixed to 5.1 and transcoded too. */
+  private volatile boolean stereoUpmix;
+  /** V1.6: mixer channel playing the test tone, or -1. */
+  private volatile int testToneChannel = -1;
   private volatile Set<String> deniedTranscodeMimes = Collections.emptySet();
 
   public FfmpegAudioRenderer() {
@@ -211,6 +215,8 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
             outputEncoding);
     decoder.setUserCenterMixLevelDb(userCenterMixLevelDb);
     decoder.setChannelGainsDb(transcodeToAc3 && forceOpticalPassthrough ? channelGainsDb : NEUTRAL_MIX);
+    decoder.setStereoUpmix(transcodeToAc3 && forceOpticalPassthrough && stereoUpmix);
+    decoder.setTestToneChannel(forceOpticalPassthrough ? testToneChannel : -1);
     decoder.setDownmixNormalizationEnabled(downmixNormalizationEnabled);
     activeDecoder = decoder;
     TraceUtil.endSection();
@@ -263,7 +269,25 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
   public void setForceOpticalPassthrough(boolean enabled) {
     this.forceOpticalPassthrough = enabled;
     @Nullable FfmpegAudioDecoder decoder = activeDecoder;
-    if (decoder != null) decoder.setChannelGainsDb(enabled ? channelGainsDb : NEUTRAL_MIX);
+    if (decoder != null) {
+      decoder.setChannelGainsDb(enabled ? channelGainsDb : NEUTRAL_MIX);
+      decoder.setTestToneChannel(enabled ? testToneChannel : -1);
+    }
+  }
+
+  /**
+   * Upmixes stereo sources to 5.1 on the AC-3 route. Only decoders created after this call
+   * change route (a stereo track needs a new decoder); the active one keeps its mode.
+   */
+  public void setStereoUpmix(boolean enabled) {
+    stereoUpmix = enabled;
+  }
+
+  /** Plays the test tone on mixer channel 0..5 (FL, FR, FC, LFE, SL, SR), live; -1 stops it. */
+  public void setTestToneChannel(int channel) {
+    testToneChannel = channel >= 0 && channel < FfmpegAudioDecoder.MIXER_CHANNELS ? channel : -1;
+    @Nullable FfmpegAudioDecoder decoder = activeDecoder;
+    if (decoder != null) decoder.setTestToneChannel(forceOpticalPassthrough ? testToneChannel : -1);
   }
 
   /**
@@ -290,7 +314,8 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
     // Unlike upstream, AC-3 multichannel must also be decoded for real FC gain.
     boolean requested = forceOpticalPassthrough
         || (!MimeTypes.AUDIO_AC3.equals(mimeType) && deniedTranscodeMimes.contains(mimeType));
-    return requested && (channelCount > 2 || channelCount <= 0);
+    return requested && (channelCount > 2 || channelCount <= 0
+        || (channelCount == 2 && stereoUpmix && forceOpticalPassthrough));
   }
 
   public boolean isAc3TranscodeActive() {

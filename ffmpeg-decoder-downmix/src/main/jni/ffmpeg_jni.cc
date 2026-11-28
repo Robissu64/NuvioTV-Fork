@@ -24,9 +24,11 @@
 #include <android/log.h>
 #include <jni.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "channel_gain.h"
+#include "test_tone.h"
 
 extern "C" {
 #ifdef __cplusplus
@@ -43,6 +45,9 @@ extern "C" {
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 #include <libavutil/audio_fifo.h>
+#include <libavfilter/avfilter.h>
+#include <libavfilter/buffersink.h>
+#include <libavfilter/buffersrc.h>
 }
 
 #define LOG_TAG "ffmpeg_jni"
@@ -94,6 +99,10 @@ struct DecoderContext {
   // codec_context->sample_rate (mutated below to report the OUTPUT rate to the
   // Java layer) can no longer double as the reconfigure comparator.
   int configured_input_sample_rate;
+  // Input sample format the resampler was configured with. The upmix graph
+  // hands float-planar frames to the resampler whatever the decoder's own
+  // format is, so codec_context->sample_fmt cannot be the comparator either.
+  AVSampleFormat configured_input_sample_format;
   AVSampleFormat output_sample_format;
   AVChannelLayout input_layout;
   AVChannelLayout output_layout;
@@ -118,6 +127,21 @@ struct DecoderContext {
   int logged_gains_db[nuvio_gain::kMixerChannels];
   bool gains_logged_once;
   bool limiter_logged[nuvio_gain::kMixerChannels];
+  // V1.6 per-speaker test tone: generator state and the channel (+1, 0 = off)
+  // currently playing, so starts/stops/switches are logged and faded in once.
+  nuvio_tone::State tone_state;
+  int tone_channel_plus1;
+  // V1.6 stereo -> 5.1 upmix: libavfilter "surround" graph, rebuilt whenever
+  // the stereo input format changes and dropped on flush/seek.
+  AVFilterGraph* upmix_graph;
+  AVFilterContext* upmix_source;
+  AVFilterContext* upmix_sink;
+  int upmix_sample_rate;
+  int upmix_sample_format;
+  AVChannelLayout upmix_layout;
+  bool has_upmix_layout;
+  bool upmix_failed;
+  bool upmix_logged;
 };
 
 // Order shared with Java/Kotlin: FL, FR, FC, LFE, SL, SR.
@@ -163,6 +187,8 @@ int decodePacket(DecoderContext* decoderContext, AVPacket* packet,
                  jint userCenterMixLevelDb,
                  jboolean downmixNormalizationEnabled,
                  const int* channelGainsDb,
+                 int testToneChannel,
+                 bool stereoUpmix,
                  GrowOutputBufferCallback growBuffer);
 
 /**
@@ -188,6 +214,9 @@ void logError(const char* functionName, int errorNumber);
 void releaseContext(DecoderContext* decoderContext);
 
 void clearResampler(DecoderContext* decoderContext);
+
+/** Frees the stereo upmix graph (buffered samples are dropped: flush/seek). */
+void clearUpmix(DecoderContext* decoderContext);
 
 // AC-3 encoding only accepts 32/44.1/48 kHz. Map arbitrary input rates to the
 // nearest legal target, preferring an integer resample ratio: 88.2/176.4 kHz
@@ -279,7 +308,9 @@ AUDIO_DECODER_FUNC(jint, ffmpegDecode, jlong context, jobject inputData,
                    jobject outputData, jint outputSize,
                    jint userCenterMixLevelDb,
                    jboolean downmixNormalizationEnabled,
-                   jintArray channelGainsDb) {
+                   jintArray channelGainsDb,
+                   jint testToneChannel,
+                   jboolean stereoUpmix) {
   if (!context) {
     LOGE("Context must be non-NULL.");
     return -1;
@@ -320,6 +351,9 @@ AUDIO_DECODER_FUNC(jint, ffmpegDecode, jlong context, jobject inputData,
                    userCenterMixLevelDb,
                    downmixNormalizationEnabled,
                    gains,
+                   testToneChannel >= 0 && testToneChannel < nuvio_gain::kMixerChannels
+                       ? (int)testToneChannel : -1,
+                   stereoUpmix == JNI_TRUE,
                    GrowOutputBufferCallback{env, thiz, decoderOutputBuffer});
   av_packet_free(&packet);
   return ret;
@@ -398,6 +432,7 @@ AUDIO_DECODER_FUNC(jlong, ffmpegReset, jlong jContext, jbyteArray extraData) {
   }
 
   avcodec_flush_buffers(codecContext);
+  clearUpmix(decoderContext);
   clearResampler(decoderContext);
   return (jlong)decoderContext;
 }
@@ -506,11 +541,316 @@ DecoderContext* createContext(JNIEnv* env, const AVCodec* codec,
   return decoderContext;
 }
 
+// Output cursor shared by every frame a packet produces (the transcode path
+// may emit several encoded AC-3 frames, and the upmix graph several frames).
+struct OutputCursor {
+  uint8_t* buffer;   // next write position
+  int size;          // capacity of the whole output buffer
+  int written;       // bytes written so far
+};
+
+void clearUpmix(DecoderContext* decoderContext) {
+  if (!decoderContext) {
+    return;
+  }
+  if (decoderContext->upmix_graph) {
+    avfilter_graph_free(&decoderContext->upmix_graph);
+  }
+  decoderContext->upmix_source = NULL;
+  decoderContext->upmix_sink = NULL;
+  decoderContext->upmix_sample_rate = 0;
+  decoderContext->upmix_sample_format = -1;
+  if (decoderContext->has_upmix_layout) {
+    av_channel_layout_uninit(&decoderContext->upmix_layout);
+    decoderContext->has_upmix_layout = false;
+  }
+}
+
+// V1.6: builds (or keeps) abuffer -> surround -> abuffersink for this stereo
+// input. "surround" separates what is common to both sides (mostly voices)
+// into the centre and the ambience into the surrounds in the frequency
+// domain, and derives the LFE from the low end. win_size 2048 keeps its
+// algorithmic delay near 21 ms at 48 kHz (default 4096 = ~43 ms) so lip sync
+// stays inside what people can notice.
+static int configureUpmix(DecoderContext* decoderContext, const AVFrame* frame) {
+  const int sampleRate = frame->sample_rate > 0
+      ? frame->sample_rate : decoderContext->codec_context->sample_rate;
+  if (decoderContext->upmix_graph &&
+      decoderContext->upmix_sample_rate == sampleRate &&
+      decoderContext->upmix_sample_format == frame->format &&
+      decoderContext->has_upmix_layout &&
+      channelLayoutsEqual(&decoderContext->upmix_layout, &frame->ch_layout)) {
+    return 0;
+  }
+  clearUpmix(decoderContext);
+  const AVFilter* abuffer = avfilter_get_by_name("abuffer");
+  const AVFilter* surround = avfilter_get_by_name("surround");
+  const AVFilter* abuffersink = avfilter_get_by_name("abuffersink");
+  const char* sampleFormatName = av_get_sample_fmt_name((AVSampleFormat)frame->format);
+  if (!abuffer || !surround || !abuffersink || !sampleFormatName || sampleRate <= 0) {
+    LOGE("CENTER_TEST_V1_6: upmix unavailable (filters missing or bad input format)");
+    return AVERROR(ENOSYS);
+  }
+  AVFilterGraph* graph = avfilter_graph_alloc();
+  if (!graph) {
+    return AVERROR(ENOMEM);
+  }
+  graph->nb_threads = 1;
+  char layoutName[64];
+  if (av_channel_layout_describe(&frame->ch_layout, layoutName, sizeof(layoutName)) < 0) {
+    avfilter_graph_free(&graph);
+    return AVERROR(EINVAL);
+  }
+  char sourceArgs[256];
+  snprintf(sourceArgs, sizeof(sourceArgs),
+           "time_base=1/%d:sample_rate=%d:sample_fmt=%s:channel_layout=%s",
+           sampleRate, sampleRate, sampleFormatName, layoutName);
+  AVFilterContext* source = NULL;
+  AVFilterContext* upmix = NULL;
+  AVFilterContext* sink = NULL;
+  int result = avfilter_graph_create_filter(&source, abuffer, "in", sourceArgs, NULL, graph);
+  if (result >= 0) {
+    result = avfilter_graph_create_filter(
+        &upmix, surround, "upmix", "chl_out=5.1(side):chl_in=stereo:win_size=2048", NULL, graph);
+  }
+  if (result >= 0) {
+    result = avfilter_graph_create_filter(&sink, abuffersink, "out", NULL, NULL, graph);
+  }
+  if (result >= 0) result = avfilter_link(source, 0, upmix, 0);
+  if (result >= 0) result = avfilter_link(upmix, 0, sink, 0);
+  if (result >= 0) result = avfilter_graph_config(graph, NULL);
+  if (result < 0) {
+    logError("upmix graph", result);
+    avfilter_graph_free(&graph);
+    return result;
+  }
+  decoderContext->upmix_graph = graph;
+  decoderContext->upmix_source = source;
+  decoderContext->upmix_sink = sink;
+  decoderContext->upmix_sample_rate = sampleRate;
+  decoderContext->upmix_sample_format = frame->format;
+  decoderContext->has_upmix_layout =
+      copyChannelLayout(&frame->ch_layout, &decoderContext->upmix_layout);
+  if (!decoderContext->upmix_logged) {
+    LOGD("CENTER_TEST_V1_6: stereo upmix to 5.1 active (surround, %d Hz, %s)",
+         sampleRate, sampleFormatName);
+    decoderContext->upmix_logged = true;
+  }
+  return 0;
+}
+
+// Resamples one decoded (or upmixed) frame to 5.1 float, applies the test
+// tone and the mixer, and encodes whatever full AC-3 frames are ready.
+// Takes ownership of `frame`.
+static int transcodeFrame(DecoderContext* decoderContext, AVFrame* frame,
+                          jboolean downmixNormalizationEnabled,
+                          const int* channelGainsDb, int testToneChannel,
+                          OutputCursor* out, GrowOutputBufferCallback& growBuffer) {
+  AVCodecContext* codecContext = decoderContext->codec_context;
+  int result = configureResampler(decoderContext, frame, 0, downmixNormalizationEnabled);
+  if (result < 0) {
+    av_frame_free(&frame);
+    return transformError(result);
+  }
+  const int sampleRate =
+      frame->sample_rate > 0 ? frame->sample_rate : codecContext->sample_rate;
+
+  int outSamples = swr_get_out_samples(decoderContext->resample_context, frame->nb_samples);
+  int nb_channels = decoderContext->output_layout.nb_channels;
+  uint8_t** converted_data = (uint8_t**)calloc(nb_channels, sizeof(uint8_t*));
+  if (!converted_data) {
+    av_frame_free(&frame);
+    return AUDIO_DECODER_ERROR_OTHER;
+  }
+  for (int i = 0; i < nb_channels; i++) {
+    converted_data[i] = (uint8_t*)malloc((outSamples > 0 ? outSamples : 1) * sizeof(float));
+    if (!converted_data[i]) {
+      for (int j = 0; j < i; ++j) free(converted_data[j]);
+      free(converted_data);
+      av_frame_free(&frame);
+      return AUDIO_DECODER_ERROR_OTHER;
+    }
+  }
+
+  int convertedSamples =
+      swr_convert(decoderContext->resample_context, converted_data, outSamples,
+                  (const uint8_t**)frame->data, frame->nb_samples);
+  av_frame_free(&frame);
+
+  if (convertedSamples < 0) {
+    logError("swr_convert", convertedSamples);
+    for (int i = 0; i < nb_channels; i++) {
+      free(converted_data[i]);
+    }
+    free(converted_data);
+    return AUDIO_DECODER_ERROR_INVALID_DATA;
+  }
+
+  const int encoderRate = decoderContext->encoder_context->sample_rate;
+
+  // V1.6 test tone: pink noise on one speaker, silence on the others. The
+  // mixer gains below still apply, so the user hears their own setting.
+  if (testToneChannel >= 0 && testToneChannel < nuvio_gain::kMixerChannels) {
+    if (decoderContext->tone_channel_plus1 != testToneChannel + 1) {
+      nuvio_tone::restart(&decoderContext->tone_state);
+      decoderContext->tone_channel_plus1 = testToneChannel + 1;
+      LOGD("CENTER_TEST_V1_6: test tone on %s", kMixerChannelNames[testToneChannel]);
+    }
+    for (int i = 0; i < nb_channels; i++) {
+      memset(converted_data[i], 0, convertedSamples * sizeof(float));
+    }
+    const int index = av_channel_layout_index_from_channel(
+        &decoderContext->output_layout, kMixerChannelIds[testToneChannel]);
+    if (index >= 0 && index < nb_channels) {
+      nuvio_tone::fillPink(reinterpret_cast<float*>(converted_data[index]), convertedSamples,
+                           encoderRate, &decoderContext->tone_state);
+    }
+  } else if (decoderContext->tone_channel_plus1 != 0) {
+    LOGD("CENTER_TEST_V1_6: test tone off");
+    decoderContext->tone_channel_plus1 = 0;
+  }
+
+  // 5.1 mixer: each speaker is found by layout, never by a fixed index.
+  // Channels absent from the source are silent, so their gain is moot.
+  for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
+    const int index = av_channel_layout_index_from_channel(
+        &decoderContext->output_layout, kMixerChannelIds[k]);
+    if (index < 0 || index >= nb_channels) continue;
+    const nuvio_gain::Result gainResult = nuvio_gain::process(
+        reinterpret_cast<float*>(converted_data[index]), convertedSamples,
+        channelGainsDb[k], encoderRate, &decoderContext->channel_gain_state[k]);
+    if (gainResult == nuvio_gain::kLimited && !decoderContext->limiter_logged[k]) {
+      LOGD("CENTER_TEST_V1_5: %s safety limiter engaged (boost reduced on a peak)",
+           kMixerChannelNames[k]);
+      decoderContext->limiter_logged[k] = true;
+    }
+  }
+  bool gainsChanged = !decoderContext->gains_logged_once;
+  for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
+    if (decoderContext->logged_gains_db[k] != channelGainsDb[k]) gainsChanged = true;
+  }
+  if (gainsChanged) {
+    LOGD("CENTER_TEST_V1_5: mixer FL%+d FR%+d C%+d LFE%+d SL%+d SR%+d dB, AC3 5.1",
+         channelGainsDb[0], channelGainsDb[1], channelGainsDb[2],
+         channelGainsDb[3], channelGainsDb[4], channelGainsDb[5]);
+    for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
+      decoderContext->logged_gains_db[k] = channelGainsDb[k];
+    }
+    decoderContext->gains_logged_once = true;
+  }
+  int fifoWritten = av_audio_fifo_write(decoderContext->fifo, (void**)converted_data, convertedSamples);
+
+  for (int i = 0; i < nb_channels; i++) {
+    free(converted_data[i]);
+  }
+  free(converted_data);
+
+  if (fifoWritten != convertedSamples) {
+    LOGE("AC3 FIFO write failed or was incomplete.");
+    return AUDIO_DECODER_ERROR_OTHER;
+  }
+
+  while (av_audio_fifo_size(decoderContext->fifo) >= decoderContext->encoder_context->frame_size) {
+    if (av_frame_make_writable(decoderContext->encoder_frame) < 0) {
+      return AUDIO_DECODER_ERROR_OTHER;
+    }
+    av_audio_fifo_read(decoderContext->fifo, (void**)decoderContext->encoder_frame->data,
+                        decoderContext->encoder_context->frame_size);
+
+    int ret = avcodec_send_frame(decoderContext->encoder_context, decoderContext->encoder_frame);
+    if (ret < 0) {
+      logError("avcodec_send_frame", ret);
+      return AUDIO_DECODER_ERROR_OTHER;
+    }
+
+    while (true) {
+      ret = avcodec_receive_packet(decoderContext->encoder_context, decoderContext->encoder_packet);
+      if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
+        break;
+      } else if (ret < 0) {
+        logError("avcodec_receive_packet", ret);
+        return AUDIO_DECODER_ERROR_OTHER;
+      }
+
+      int packetSize = decoderContext->encoder_packet->size;
+      if (out->written + packetSize > out->size) {
+        out->size = out->written + packetSize;
+        uint8_t* newBase = growBuffer(out->size);
+        if (!newBase) {
+          LOGE("Failed to grow output buffer during encoding.");
+          av_packet_unref(decoderContext->encoder_packet);
+          return AUDIO_DECODER_ERROR_OTHER;
+        }
+        out->buffer = newBase + out->written;
+      }
+
+      memcpy(out->buffer, decoderContext->encoder_packet->data, packetSize);
+      out->buffer += packetSize;
+      out->written += packetSize;
+
+      av_packet_unref(decoderContext->encoder_packet);
+    }
+  }
+  // Report the encoder's output rate (may differ from the source rate for
+  // hi-res inputs); ffmpegGetSampleRate feeds the Java-side output format.
+  codecContext->sample_rate = decoderContext->encoder_context != NULL
+      ? decoderContext->encoder_context->sample_rate
+      : sampleRate;
+  return 0;
+}
+
+// Pushes a stereo frame through the upmix graph and transcodes every 5.1
+// frame that comes out (zero while the filter fills its first window).
+// Takes ownership of `frame`. Returns 1 if the graph is unusable, leaving
+// `frame` untouched so the caller can transcode it directly.
+static int upmixAndTranscode(DecoderContext* decoderContext, AVFrame* frame,
+                             jboolean downmixNormalizationEnabled,
+                             const int* channelGainsDb, int testToneChannel,
+                             OutputCursor* out, GrowOutputBufferCallback& growBuffer) {
+  if (decoderContext->upmix_failed || configureUpmix(decoderContext, frame) < 0) {
+    decoderContext->upmix_failed = true;
+    return 1;
+  }
+  frame->pts = AV_NOPTS_VALUE;
+  int result = av_buffersrc_add_frame_flags(decoderContext->upmix_source, frame, 0);
+  av_frame_free(&frame);
+  if (result < 0) {
+    logError("av_buffersrc_add_frame_flags", result);
+    clearUpmix(decoderContext);
+    return AUDIO_DECODER_ERROR_INVALID_DATA;
+  }
+  while (true) {
+    AVFrame* upmixed = av_frame_alloc();
+    if (!upmixed) {
+      return AUDIO_DECODER_ERROR_OTHER;
+    }
+    result = av_buffersink_get_frame(decoderContext->upmix_sink, upmixed);
+    if (result == AVERROR(EAGAIN) || result == AVERROR_EOF) {
+      av_frame_free(&upmixed);
+      return 0;
+    }
+    if (result < 0) {
+      av_frame_free(&upmixed);
+      logError("av_buffersink_get_frame", result);
+      clearUpmix(decoderContext);
+      return AUDIO_DECODER_ERROR_INVALID_DATA;
+    }
+    result = transcodeFrame(decoderContext, upmixed, downmixNormalizationEnabled,
+                            channelGainsDb, testToneChannel,
+                            out, growBuffer);
+    if (result < 0) {
+      return result;
+    }
+  }
+}
+
 int decodePacket(DecoderContext* decoderContext, AVPacket* packet,
                  uint8_t* outputBuffer, int outputSize,
                  jint userCenterMixLevelDb,
                  jboolean downmixNormalizationEnabled,
                  const int* channelGainsDb,
+                 int testToneChannel,
+                 bool stereoUpmix,
                  GrowOutputBufferCallback growBuffer) {
   AVCodecContext* codecContext = decoderContext->codec_context;
   int result = avcodec_send_packet(codecContext, packet);
@@ -519,7 +859,7 @@ int decodePacket(DecoderContext* decoderContext, AVPacket* packet,
     return transformError(result);
   }
 
-  int outSize = 0;
+  OutputCursor out = {outputBuffer, outputSize, 0};
   while (true) {
     AVFrame* frame = av_frame_alloc();
     if (!frame) {
@@ -536,9 +876,31 @@ int decodePacket(DecoderContext* decoderContext, AVPacket* packet,
       return transformError(result);
     }
 
+    if (decoderContext->transcode_to_ac3) {
+      if (stereoUpmix && frame->ch_layout.nb_channels == 2) {
+        result = upmixAndTranscode(decoderContext, frame, downmixNormalizationEnabled,
+                                   channelGainsDb, testToneChannel,
+                                   &out, growBuffer);
+        if (result < 0) {
+          return result;
+        }
+        if (result == 0) {
+          continue;
+        }
+        // result == 1: no upmix available; fall through with the stereo frame
+        // (front left/right only, as before V1.6).
+      }
+      result = transcodeFrame(decoderContext, frame, downmixNormalizationEnabled,
+                              channelGainsDb, testToneChannel,
+                              &out, growBuffer);
+      if (result < 0) {
+        return result;
+      }
+      continue;
+    }
+
     result =
-        configureResampler(decoderContext, frame,
-                           decoderContext->transcode_to_ac3 ? 0 : userCenterMixLevelDb,
+        configureResampler(decoderContext, frame, userCenterMixLevelDb,
                            downmixNormalizationEnabled);
     if (result < 0) {
       av_frame_free(&frame);
@@ -547,161 +909,41 @@ int decodePacket(DecoderContext* decoderContext, AVPacket* packet,
 
     int sampleRate =
         frame->sample_rate > 0 ? frame->sample_rate : codecContext->sample_rate;
-    if (decoderContext->transcode_to_ac3) {
-      int outSamples = swr_get_out_samples(decoderContext->resample_context, frame->nb_samples);
-      int nb_channels = decoderContext->output_layout.nb_channels;
-      uint8_t** converted_data = (uint8_t**)calloc(nb_channels, sizeof(uint8_t*));
-      if (!converted_data) {
+    int outputChannelCount = decoderContext->output_layout.nb_channels;
+    int outSampleSize =
+        av_get_bytes_per_sample(decoderContext->output_sample_format);
+    int outSamples =
+        swr_get_out_samples(decoderContext->resample_context, frame->nb_samples);
+    int bufferOutSize = outSampleSize * outputChannelCount * outSamples;
+    if (out.written + bufferOutSize > out.size) {
+      LOGD(
+          "Output buffer size (%d) too small for output data (%d), "
+          "reallocating buffer.",
+          out.size, out.written + bufferOutSize);
+      out.size = out.written + bufferOutSize;
+      uint8_t* newBase = growBuffer(out.size);
+      if (!newBase) {
+        LOGE("Failed to reallocate output buffer.");
         av_frame_free(&frame);
         return AUDIO_DECODER_ERROR_OTHER;
       }
-      for (int i = 0; i < nb_channels; i++) {
-        converted_data[i] = (uint8_t*)malloc(outSamples * sizeof(float));
-        if (!converted_data[i]) {
-          for (int j = 0; j < i; ++j) free(converted_data[j]);
-          free(converted_data);
-          av_frame_free(&frame);
-          return AUDIO_DECODER_ERROR_OTHER;
-        }
-      }
-
-      int convertedSamples =
-          swr_convert(decoderContext->resample_context, converted_data, outSamples,
-                      (const uint8_t**)frame->data, frame->nb_samples);
-      av_frame_free(&frame);
-
-      if (convertedSamples < 0) {
-        logError("swr_convert", convertedSamples);
-        for (int i = 0; i < nb_channels; i++) {
-          free(converted_data[i]);
-        }
-        free(converted_data);
-        return AUDIO_DECODER_ERROR_INVALID_DATA;
-      }
-
-      // 5.1 mixer: each speaker is found by layout, never by a fixed index.
-      // Channels absent from the source are silent, so their gain is moot.
-      const int encoderRate = decoderContext->encoder_context->sample_rate;
-      for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
-        const int index = av_channel_layout_index_from_channel(
-            &decoderContext->output_layout, kMixerChannelIds[k]);
-        if (index < 0 || index >= nb_channels) continue;
-        const nuvio_gain::Result gainResult = nuvio_gain::process(
-            reinterpret_cast<float*>(converted_data[index]), convertedSamples,
-            channelGainsDb[k], encoderRate, &decoderContext->channel_gain_state[k]);
-        if (gainResult == nuvio_gain::kLimited && !decoderContext->limiter_logged[k]) {
-          LOGD("CENTER_TEST_V1_5: %s safety limiter engaged (boost reduced on a peak)",
-               kMixerChannelNames[k]);
-          decoderContext->limiter_logged[k] = true;
-        }
-      }
-      bool gainsChanged = !decoderContext->gains_logged_once;
-      for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
-        if (decoderContext->logged_gains_db[k] != channelGainsDb[k]) gainsChanged = true;
-      }
-      if (gainsChanged) {
-        LOGD("CENTER_TEST_V1_5: mixer FL%+d FR%+d C%+d LFE%+d SL%+d SR%+d dB, AC3 5.1",
-             channelGainsDb[0], channelGainsDb[1], channelGainsDb[2],
-             channelGainsDb[3], channelGainsDb[4], channelGainsDb[5]);
-        for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
-          decoderContext->logged_gains_db[k] = channelGainsDb[k];
-        }
-        decoderContext->gains_logged_once = true;
-      }
-      int fifoWritten = av_audio_fifo_write(decoderContext->fifo, (void**)converted_data, convertedSamples);
-
-      for (int i = 0; i < nb_channels; i++) {
-        free(converted_data[i]);
-      }
-      free(converted_data);
-
-      if (fifoWritten != convertedSamples) {
-        LOGE("AC3 FIFO write failed or was incomplete.");
-        return AUDIO_DECODER_ERROR_OTHER;
-      }
-
-      while (av_audio_fifo_size(decoderContext->fifo) >= decoderContext->encoder_context->frame_size) {
-        if (av_frame_make_writable(decoderContext->encoder_frame) < 0) {
-          return AUDIO_DECODER_ERROR_OTHER;
-        }
-        av_audio_fifo_read(decoderContext->fifo, (void**)decoderContext->encoder_frame->data,
-                            decoderContext->encoder_context->frame_size);
-
-        int ret = avcodec_send_frame(decoderContext->encoder_context, decoderContext->encoder_frame);
-        if (ret < 0) {
-          logError("avcodec_send_frame", ret);
-          return AUDIO_DECODER_ERROR_OTHER;
-        }
-
-        while (true) {
-          ret = avcodec_receive_packet(decoderContext->encoder_context, decoderContext->encoder_packet);
-          if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
-            break;
-          } else if (ret < 0) {
-            logError("avcodec_receive_packet", ret);
-            return AUDIO_DECODER_ERROR_OTHER;
-          }
-
-          int packetSize = decoderContext->encoder_packet->size;
-          if (outSize + packetSize > outputSize) {
-            outputSize = outSize + packetSize;
-            uint8_t* newBase = growBuffer(outputSize);
-            if (!newBase) {
-              LOGE("Failed to grow output buffer during encoding.");
-              av_packet_unref(decoderContext->encoder_packet);
-              return AUDIO_DECODER_ERROR_OTHER;
-            }
-            outputBuffer = newBase + outSize;
-          }
-
-          memcpy(outputBuffer, decoderContext->encoder_packet->data, packetSize);
-          outputBuffer += packetSize;
-          outSize += packetSize;
-
-          av_packet_unref(decoderContext->encoder_packet);
-        }
-      }
-      // Report the encoder's output rate (may differ from the source rate for
-      // hi-res inputs); ffmpegGetSampleRate feeds the Java-side output format.
-      codecContext->sample_rate = decoderContext->encoder_context != NULL
-          ? decoderContext->encoder_context->sample_rate
-          : sampleRate;
-    } else {
-      int outputChannelCount = decoderContext->output_layout.nb_channels;
-      int outSampleSize =
-          av_get_bytes_per_sample(decoderContext->output_sample_format);
-      int outSamples =
-          swr_get_out_samples(decoderContext->resample_context, frame->nb_samples);
-      int bufferOutSize = outSampleSize * outputChannelCount * outSamples;
-      if (outSize + bufferOutSize > outputSize) {
-        LOGD(
-            "Output buffer size (%d) too small for output data (%d), "
-            "reallocating buffer.",
-            outputSize, outSize + bufferOutSize);
-        outputSize = outSize + bufferOutSize;
-        outputBuffer = growBuffer(outputSize);
-        if (!outputBuffer) {
-          LOGE("Failed to reallocate output buffer.");
-          av_frame_free(&frame);
-          return AUDIO_DECODER_ERROR_OTHER;
-        }
-      }
-
-      int convertedSamples =
-          swr_convert(decoderContext->resample_context, &outputBuffer, outSamples,
-                      (const uint8_t**)frame->data, frame->nb_samples);
-      av_frame_free(&frame);
-      if (convertedSamples < 0) {
-        logError("swr_convert", convertedSamples);
-        return AUDIO_DECODER_ERROR_INVALID_DATA;
-      }
-      int writtenSize = outSampleSize * outputChannelCount * convertedSamples;
-      outputBuffer += writtenSize;
-      outSize += writtenSize;
-      codecContext->sample_rate = sampleRate;
+      out.buffer = newBase + out.written;
     }
+
+    int convertedSamples =
+        swr_convert(decoderContext->resample_context, &out.buffer, outSamples,
+                    (const uint8_t**)frame->data, frame->nb_samples);
+    av_frame_free(&frame);
+    if (convertedSamples < 0) {
+      logError("swr_convert", convertedSamples);
+      return AUDIO_DECODER_ERROR_INVALID_DATA;
+    }
+    int writtenSize = outSampleSize * outputChannelCount * convertedSamples;
+    out.buffer += writtenSize;
+    out.written += writtenSize;
+    codecContext->sample_rate = sampleRate;
   }
-  return outSize;
+  return out.written;
 }
 
 int configureResampler(DecoderContext* decoderContext, AVFrame* frame,
@@ -749,7 +991,7 @@ int configureResampler(DecoderContext* decoderContext, AVFrame* frame,
       !decoderContext->has_output_layout ||
       !channelLayoutsEqual(&decoderContext->input_layout, &inputLayout) ||
       !channelLayoutsEqual(&decoderContext->output_layout, &outputLayout) ||
-      codecContext->sample_fmt != inputSampleFormat ||
+      decoderContext->configured_input_sample_format != inputSampleFormat ||
       decoderContext->configured_input_sample_rate != inputSampleRate ||
       decoderContext->downmix_normalization_enabled != applyNormalization ||
       (!decoderContext->has_center_mix_level && isDownmixActive) ||
@@ -799,6 +1041,7 @@ int configureResampler(DecoderContext* decoderContext, AVFrame* frame,
 
   decoderContext->resample_context = resampleContext;
   decoderContext->configured_input_sample_rate = inputSampleRate;
+  decoderContext->configured_input_sample_format = inputSampleFormat;
   if (decoderContext->has_input_layout) {
     av_channel_layout_uninit(&decoderContext->input_layout);
   }
@@ -951,6 +1194,7 @@ void releaseContext(DecoderContext* decoderContext) {
   if (!decoderContext) {
     return;
   }
+  clearUpmix(decoderContext);
   clearResampler(decoderContext);
   if (decoderContext->requested_output_layout_name) {
     free(decoderContext->requested_output_layout_name);

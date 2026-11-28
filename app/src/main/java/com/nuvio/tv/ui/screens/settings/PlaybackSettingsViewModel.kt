@@ -130,6 +130,14 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setSpeakerMix(mix)
     }
 
+    suspend fun setSpeakerMixPreserveDynamics(enabled: Boolean) {
+        playerSettingsDataStore.setSpeakerMixPreserveDynamics(enabled)
+    }
+
+    suspend fun setStereoUpmixEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setStereoUpmixEnabled(enabled)
+    }
+
     suspend fun setForceOpticalPassthrough(enabled: Boolean) {
         playerSettingsDataStore.setForceOpticalPassthrough(enabled)
     }

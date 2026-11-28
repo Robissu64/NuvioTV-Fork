@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // File name kept for the existing CI step; it now covers the 5.1 mixer gains.
 #include "../ffmpeg-decoder-downmix/src/main/jni/channel_gain.h"
+#include "../ffmpeg-decoder-downmix/src/main/jni/test_tone.h"
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -60,19 +61,20 @@ int main() {
     assert(x[0] == 0.1f);
   }
 
-  // 4. Clamp: +30 dB behaves as +6 dB; -40 dB behaves as -12 dB.
+  // 4. Clamp: +30 dB behaves as +6 dB; -40 dB behaves as -24 dB.
   {
     State a = fresh(), b = fresh();
     float x[] = {0.1f}, y[] = {0.1f};
     process(x, 1, 30, kRate, &a);
     process(y, 1, -40, kRate, &b);
     assert(std::fabs(x[0] - 0.1f * gain6) < 1e-6f);
-    assert(std::fabs(y[0] - 0.1f * nuvio_gain::dbToGain(-12)) < 1e-6f);
+    assert(std::fabs(y[0] - 0.1f * nuvio_gain::dbToGain(-24)) < 1e-6f);
+    assert(nuvio_gain::clampDb(-40) == -24 && nuvio_gain::clampDb(-18) == -18);
   }
 
   // 4b. Attenuation is exactly linear, even for loud or above-ceiling input:
   //     the limiter never engages and never raises the gain back to unity.
-  for (int db = -12; db < 0; ++db) {
+  for (int db = -24; db < 0; ++db) {
     State s = fresh();
     std::vector<float> block(kBlock);
     for (int i = 0; i < kBlock; ++i) block[i] = 0.99f * std::sin(i * 0.05f);
@@ -130,7 +132,7 @@ int main() {
   //    beyond what the signal itself does, and each setting is eventually exact.
   {
     State s = fresh();
-    const int settings[] = {0, 4, 6, 0, 6, -12, 3, -6, 0};
+    const int settings[] = {0, 4, 6, 0, 6, -12, 3, -6, -18, 0};
     for (int db : settings) {
       float previousGain = s.initialized ? s.gain : 1.0f;
       for (int frame = 0; frame < 60; ++frame) {
@@ -180,7 +182,35 @@ int main() {
     assert(maxAbs(burst) <= nuvio_gain::kCeiling + 1e-6f);  // attack window capped too
   }
 
+  // 12. Test tone: finite, bounded, faded in, deterministic, about -30 dBFS RMS.
+  {
+    nuvio_tone::State a = {}, b = {};
+    nuvio_tone::restart(&a);
+    nuvio_tone::restart(&b);
+    const int n = kRate * 2;
+    std::vector<float> x(n), y(n);
+    nuvio_tone::fillPink(x.data(), n, kRate, &a);
+    nuvio_tone::fillPink(y.data(), n, kRate, &b);
+    double energy = 0.0;
+    for (int i = 0; i < n; ++i) {
+      assert(std::isfinite(x[i]));
+      assert(std::fabs(x[i]) <= nuvio_tone::kLevel * 1.5f);
+      assert(x[i] == y[i]);
+      if (i >= kRate / 10) energy += static_cast<double>(x[i]) * x[i];
+    }
+    const double rmsDb = 10.0 * std::log10(energy / (n - kRate / 10));
+    assert(rmsDb > -36.0 && rmsDb < -24.0);
+    // Fade-in: the first 1 ms is far quieter than the steady state.
+    assert(maxAbs(std::vector<float>(x.begin(), x.begin() + kRate / 1000)) < nuvio_tone::kLevel * 0.2f);
+    // Restart fades in again (switching speakers never clicks).
+    nuvio_tone::restart(&a);
+    float z[4];
+    nuvio_tone::fillPink(z, 4, kRate, &a);
+    for (float v : z) assert(std::fabs(v) < nuvio_tone::kLevel * 0.01f);
+    nuvio_tone::fillPink(nullptr, 4, kRate, &a);  // no crash
+  }
+
   std::cout << "PASS: linear below ceiling; attenuation; bypass; clamps; safety limiter; release; "
-               "smooth live changes; non-finite; reset\n";
+               "smooth live changes; non-finite; reset; test tone\n";
   return 0;
 }

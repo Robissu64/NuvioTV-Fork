@@ -78,6 +78,8 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
     onSetTunnelingEnabled: (Boolean) -> Unit,
     onSetSpeakerGainDb: (com.nuvio.tv.core.player.SpeakerChannel, Int) -> Unit,
     onSetSpeakerMix: (com.nuvio.tv.core.player.SpeakerMix) -> Unit,
+    onSetSpeakerMixPreserveDynamics: (Boolean) -> Unit,
+    onSetStereoUpmixEnabled: (Boolean) -> Unit,
     onSetAllowAc3Passthrough: (Boolean) -> Unit,
     onSetAllowEac3Passthrough: (Boolean) -> Unit,
     onSetAllowTrueHdPassthrough: (Boolean) -> Unit,
@@ -290,6 +292,28 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
                     onFocused = onItemFocused,
                     enabled = mixerEnabled,
                     showChevron = false
+                )
+            }
+            item(key = "audio_speaker_preserve_dynamics") {
+                ToggleSettingsItem(
+                    icon = Icons.Default.VolumeUp,
+                    title = stringResource(R.string.audio_speaker_preserve_dynamics_title),
+                    subtitle = stringResource(R.string.audio_speaker_preserve_dynamics_sub),
+                    isChecked = playerSettings.speakerMixPreserveDynamics,
+                    onCheckedChange = onSetSpeakerMixPreserveDynamics,
+                    onFocused = onItemFocused,
+                    enabled = mixerEnabled
+                )
+            }
+            item(key = "audio_stereo_upmix") {
+                ToggleSettingsItem(
+                    icon = Icons.Default.VolumeUp,
+                    title = stringResource(R.string.audio_stereo_upmix_title),
+                    subtitle = stringResource(R.string.audio_stereo_upmix_sub),
+                    isChecked = playerSettings.stereoUpmixEnabled,
+                    onCheckedChange = onSetStereoUpmixEnabled,
+                    onFocused = onItemFocused,
+                    enabled = mixerEnabled
                 )
             }
             com.nuvio.tv.core.player.SpeakerChannel.values().forEach { channel ->

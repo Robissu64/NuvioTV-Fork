@@ -31,7 +31,7 @@ set(ffmpeg_source_dir "${FFMPEG_SOURCE_DIR}")
 set(ffmpeg_build_dir "${FFMPEG_BUILD_DIR}/${ANDROID_ABI}")
 set(ffmpeg_include_dir "${ffmpeg_source_dir}")
 
-foreach(ffmpeg_lib avutil swresample avcodec)
+foreach(ffmpeg_lib avutil swresample avcodec avfilter)
     set(ffmpeg_lib_filename lib${ffmpeg_lib}.a)
     set(ffmpeg_lib_file_path ${ffmpeg_build_dir}/${ffmpeg_lib_filename})
     add_library(
@@ -56,6 +56,7 @@ add_library(ffmpegJNI
 
 target_link_libraries(ffmpegJNI
                       PRIVATE ${android_lib}
+                      PRIVATE avfilter
                       PRIVATE swresample
                       PRIVATE avcodec
                       PRIVATE avutil

@@ -1884,6 +1884,18 @@
     <string name="audio_speaker_short_lfe">LFE</string>
     <string name="audio_speaker_short_surround_left">SL</string>
     <string name="audio_speaker_short_surround_right">SR</string>
+    <string name="audio_speaker_on">On</string>
+    <string name="audio_speaker_off">Off</string>
+    <string name="audio_speaker_preserve_dynamics">Preserve dynamics: %1$s</string>
+    <string name="audio_speaker_preserve_dynamics_title">Preserve dynamics</string>
+    <string name="audio_speaker_preserve_dynamics_sub">Instead of boosting a speaker, lowers the others by the same amount. The balance stays identical and peaks such as explosions are never limited; raise the soundbar volume to compensate.</string>
+    <string name="audio_speaker_preserve_dynamics_shift">Mix lowered by %1$d dB: raise the soundbar volume to compensate.</string>
+    <string name="audio_stereo_upmix">Expand stereo to 5.1: %1$s</string>
+    <string name="audio_stereo_upmix_title">Expand stereo to 5.1</string>
+    <string name="audio_stereo_upmix_sub">Spreads stereo-only films and series over all speakers: voices to the centre, ambience to the surrounds, low end to the subwoofer. Applies to stereo tracks; the mixer then works on them too.</string>
+    <string name="audio_speaker_test_cd">Test tone</string>
+    <string name="audio_speaker_test_playing">Test tone on %1$s. Plays while the video runs and stops by itself after 30 s.</string>
+    <string name="audio_speaker_test_needs_route">The test tone needs the 5.1 route: pick a preset other than Original or turn on Expand stereo, with the video playing.</string>
     <string name="audio_maintain_original_audio_on_downmix_title">Maintain original audio on downmix</string>
     <string name="audio_maintain_original_audio_on_downmix_subtitle">When disabled, downmix normalization can reduce overall volume.</string>
 

@@ -1577,6 +1577,24 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                 scope.launch { playerSettingsDataStore.setSpeakerMix(event.preset.mix) }
             }
         }
+        is PlayerEvent.OnToggleSpeakerTest -> {
+            val current = _uiState.value.speakerTestChannel
+            setSpeakerTestChannel(
+                if (event.channel == null || event.channel == current) null else event.channel
+            )
+        }
+        is PlayerEvent.OnSetSpeakerMixPreserveDynamics -> {
+            if (_uiState.value.isSpeakerMixAvailable) {
+                _uiState.update { it.copy(speakerMixPreserveDynamics = event.enabled) }
+                scope.launch { playerSettingsDataStore.setSpeakerMixPreserveDynamics(event.enabled) }
+            }
+        }
+        is PlayerEvent.OnSetStereoUpmix -> {
+            if (_uiState.value.isSpeakerMixAvailable) {
+                _uiState.update { it.copy(stereoUpmixEnabled = event.enabled) }
+                scope.launch { playerSettingsDataStore.setStereoUpmixEnabled(event.enabled) }
+            }
+        }
         is PlayerEvent.OnSetCenterMixLevelDb -> {
             val clampedDb = event.db.coerceIn(CENTER_MIX_LEVEL_MIN_DB, CENTER_MIX_LEVEL_MAX_DB)
             applyCenterMixLevel(clampedDb)

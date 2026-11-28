@@ -21,7 +21,9 @@ namespace nuvio_gain {
 constexpr float kCeiling = 0.944f;            // about -0.5 dBFS
 constexpr float kReleaseDbPerSecond = 10.0f;  // gain recovery / ramp-up speed
 constexpr int kAttackSamples = 48;            // 1 ms at 48 kHz
-constexpr int kMinDb = -12;
+// The UI offers -12..+6 dB; "Preserve dynamics" (V1.6) shifts the whole mix
+// down by its largest boost, so the native floor goes to -24 dB.
+constexpr int kMinDb = -24;
 constexpr int kMaxDb = 6;
 
 // Mixer channel order shared with Java (FfmpegAudioDecoder) and Kotlin

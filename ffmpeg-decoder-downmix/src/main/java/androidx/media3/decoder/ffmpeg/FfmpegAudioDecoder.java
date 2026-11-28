@@ -58,6 +58,10 @@ import java.util.List;
   private volatile int userCenterMixLevelDb;
   /** 5.1 mixer gains in dB, order FL, FR, FC, LFE, SL, SR. Immutable snapshot. */
   private volatile int[] channelGainsDb = new int[MIXER_CHANNELS];
+  /** Mixer channel (0..5) playing the test tone instead of the film, or -1. */
+  private volatile int testToneChannel = -1;
+  /** Whether stereo input is upmixed to 5.1 (AC-3 transcode only). */
+  private volatile boolean stereoUpmix;
   private volatile boolean downmixNormalizationEnabled;
   private int outputBufferSize;
 
@@ -145,7 +149,9 @@ import java.util.List;
             outputBufferSize,
             userCenterMixLevelDb,
             downmixNormalizationEnabled,
-            channelGainsDb);
+            channelGainsDb,
+            outputEncoding == C.ENCODING_AC3 ? testToneChannel : -1,
+            outputEncoding == C.ENCODING_AC3 && stereoUpmix);
     if (result == AUDIO_DECODER_ERROR_OTHER) {
       return new FfmpegDecoderException("Error decoding (see logcat).");
     } else if (result == AUDIO_DECODER_ERROR_INVALID_DATA) {
@@ -212,7 +218,8 @@ import java.util.List;
 
   /** Number of mixer channels (FL, FR, FC, LFE, SL, SR); shared with the JNI layer. */
   public static final int MIXER_CHANNELS = 6;
-  public static final int MIXER_MIN_DB = -12;
+  /** Native floor; the UI offers -12, "preserve dynamics" shifts the mix down to -24. */
+  public static final int MIXER_MIN_DB = -24;
   public static final int MIXER_MAX_DB = 6;
 
   /**
@@ -227,6 +234,16 @@ import java.util.List;
       }
     }
     channelGainsDb = next;
+  }
+
+  /** Plays the test tone on mixer channel 0..5 (FL, FR, FC, LFE, SL, SR); -1 stops it. */
+  public void setTestToneChannel(int channel) {
+    testToneChannel = channel >= 0 && channel < MIXER_CHANNELS ? channel : -1;
+  }
+
+  /** Enables the stereo to 5.1 upmix for this decoder (AC-3 transcode only). */
+  public void setStereoUpmix(boolean enabled) {
+    stereoUpmix = enabled;
   }
 
   /** Sets the center-mix offset in dB relative to stream metadata or the default (-3 dB). */
@@ -371,7 +388,9 @@ import java.util.List;
       int outputSize,
       int userCenterMixLevelDb,
       boolean downmixNormalizationEnabled,
-      int[] channelGainsDb);
+      int[] channelGainsDb,
+      int testToneChannel,
+      boolean stereoUpmix);
 
   private native int ffmpegGetChannelCount(long context);
 

@@ -65,7 +65,8 @@ jobs:
           COMMON="--target-os=android --enable-cross-compile --enable-static --disable-shared \
             --disable-programs --disable-doc --disable-everything \
             --disable-avdevice --disable-avformat --disable-swscale --disable-postproc \
-            --disable-avfilter --disable-symver --disable-network \
+            --enable-avfilter --enable-filter=abuffer,abuffersink,aresample,surround \
+            --disable-symver --disable-network \
             --enable-swresample --enable-encoder=ac3 --extra-ldexeflags=-pie \
             --ar=$TOOLCHAIN/bin/llvm-ar --nm=$TOOLCHAIN/bin/llvm-nm \
             --ranlib=$TOOLCHAIN/bin/llvm-ranlib --strip=$TOOLCHAIN/bin/llvm-strip"
@@ -82,7 +83,7 @@ jobs:
               $EXTRA
             make -j"$(nproc)"
             mkdir -p "$BUILD_ROOT/$ABI"
-            cp libavcodec/libavcodec.a libavutil/libavutil.a libswresample/libswresample.a "$BUILD_ROOT/$ABI/"
+            cp libavcodec/libavcodec.a libavutil/libavutil.a libswresample/libswresample.a libavfilter/libavfilter.a "$BUILD_ROOT/$ABI/"
           }
 
           build_abi armeabi-v7a arm     armv7a-linux-androideabi "--cpu=armv7-a --enable-neon"

@@ -537,6 +537,10 @@ class PlayerRuntimeController(
     internal var centerGainAc3StreamUrl: String? = null
     internal var centerGainRebuildInFlight = false
     internal var centerGainRebuildJob: kotlinx.coroutines.Job? = null
+    /** V1.6: upmix setting the live player/renderer was last configured with. */
+    internal var lastAppliedStereoUpmix: Boolean? = null
+    /** V1.6: auto-stop for the per-speaker test tone. */
+    internal var speakerTestStopJob: kotlinx.coroutines.Job? = null
     /** nt16: the settings last pushed onto the media-source factory, so the chunk-0
      *  pre-start can derive geometry without suspending on the settings Flow. */
     @Volatile internal var lastAppliedPlayerSettings: PlayerSettings? = null

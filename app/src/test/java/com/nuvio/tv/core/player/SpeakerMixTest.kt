@@ -40,4 +40,24 @@ class SpeakerMixTest {
         assertEquals("CENTER +4 dB · LFE -6 dB", text)
         assertEquals("", SpeakerMix().summary { it.name })
     }
+    @Test fun outputGainsWithoutPreserveAreTheMix() {
+        val mix = SpeakerMix(center = 4, lfe = -6)
+        assertArrayEquals(mix.toArray(), mix.outputGains(preserveDynamics = false))
+    }
+    @Test fun preserveDynamicsShiftsByLargestBoost() {
+        val mix = SpeakerMix(frontLeft = -5, frontRight = -5, center = 6, lfe = 4)
+        assertEquals(6, mix.maxBoostDb)
+        assertArrayEquals(intArrayOf(-11, -11, 0, -2, -6, -6), mix.outputGains(preserveDynamics = true))
+    }
+    @Test fun preserveDynamicsKeepsCutOnlyMixesUnchanged() {
+        val night = SpeakerMix(lfe = -8, surroundLeft = -4)
+        assertEquals(0, night.maxBoostDb)
+        assertArrayEquals(night.toArray(), night.outputGains(preserveDynamics = true))
+    }
+    @Test fun preserveDynamicsNeverGoesBelowNativeFloor() {
+        val mix = SpeakerMix(frontLeft = -12, center = 6)
+        val out = mix.outputGains(preserveDynamics = true)
+        assertEquals(-18, out[0])
+        assertTrue(out.all { it >= SpeakerMix.OUTPUT_MIN_DB && it <= 0 })
+    }
 }

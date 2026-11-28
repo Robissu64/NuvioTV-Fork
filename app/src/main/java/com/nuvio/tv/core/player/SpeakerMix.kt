@@ -59,6 +59,24 @@ data class SpeakerMix(
     /** Order FL, FR, FC, LFE, SL, SR: must match FfmpegAudioDecoder / channel_gain.h. */
     fun toArray(): IntArray = intArrayOf(frontLeft, frontRight, center, lfe, surroundLeft, surroundRight)
 
+    /** Largest boost in the mix (0 when no speaker is above 0 dB). */
+    val maxBoostDb: Int
+        get() = maxOf(0, toArray().maxOrNull() ?: 0)
+
+    /**
+     * Gains actually sent to the decoder. With [preserveDynamics] the whole mix is
+     * shifted down by its largest boost, so no speaker goes above 0 dB: the balance
+     * between speakers is identical, the safety limiter never has anything to take
+     * back (explosions keep every peak), and the overall level drops by
+     * [maxBoostDb], which the user compensates on the soundbar volume.
+     */
+    fun outputGains(preserveDynamics: Boolean): IntArray {
+        val gains = clamped().toArray()
+        if (!preserveDynamics) return gains
+        val shift = clamped().maxBoostDb
+        return IntArray(gains.size) { (gains[it] - shift).coerceAtLeast(OUTPUT_MIN_DB) }
+    }
+
     /** Compact description of the non-zero channels, e.g. "C +4 · LFE -6". */
     fun summary(labels: (SpeakerChannel) -> String): String =
         SpeakerChannel.values()
@@ -68,6 +86,8 @@ data class SpeakerMix(
     companion object {
         const val MIN_DB = -12
         const val MAX_DB = 6
+        /** Native floor (channel_gain.h kMinDb): -12 shifted down by up to 6 dB still fits. */
+        const val OUTPUT_MIN_DB = -24
 
         fun clampDb(db: Int): Int = db.coerceIn(MIN_DB, MAX_DB)
 

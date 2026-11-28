@@ -1,5 +1,14 @@
 # Handoff Nuvio — 04/10/2026
 
+## V1.6 (1365) — tom de teste, upmix estéreo, preservar dinâmica, 27/11/2026 (Claude Code)
+
+- Tom de teste por caixa: ruído rosa (~-30 dBFS RMS, fade-in de 20 ms) substitui o áudio do filme numa caixa só, com o ganho do mixer aplicado por cima. Botão em cada linha do mixer; para sozinho em 30 s, ao sair do mixer ou ao fechar o painel. Precisa da rota AC-3 ativa e do vídeo rodando. Gerador em `test_tone.h`; logs `CENTER_TEST_V1_6: test tone on <canal>` / `off` e `CENTER_GAIN_TEST: tone ...`.
+- Upmix estéreo → 5.1: filtro `surround` do FFmpeg (libavfilter agora entra na build com `abuffer,abuffersink,aresample,surround`), `win_size=2048` (~21 ms de atraso algorítmico a 48 kHz). Interruptor próprio "Expandir estéreo para 5.1"; faixas estéreo passam a ir para a rota AC-3 e o mixer vale nelas. Alternar o upmix com faixa estéreo tocando reconstrói o player (mesmo mecanismo da primeira ativação). Se o filtro falhar, cai para estéreo nas frontais. Log `CENTER_TEST_V1_6: stereo upmix to 5.1 active`.
+- Preservar dinâmica: em vez de subir caixas, desloca a mixagem inteira para baixo pelo maior reforço (`SpeakerMix.outputGains`). Equilíbrio idêntico, limitador nunca atua, volume geral cai N dB. Piso nativo de ganho foi para -24 dB (`kMinDb`); a interface continua em -12..+6.
+- Resampler: comparador de formato de entrada agora usa `configured_input_sample_format` (os quadros do upmix são float planar seja qual for o formato do decodificador).
+- Mixer no MPV adiado: a biblioteca mpv-android-lib 0.1.12 não tem codificador AC-3 (conferido nas .so); exigiria recompilar o MPV.
+- Testes: C++ (inclui tom de teste e piso -24) com MSVC e 87 testes JVM passaram localmente.
+
 ## V1.5 (1364) — mixer 5.1, 27/11/2026 (Claude Code)
 
 - Ganho por caixa (FL, FR, C, LFE, SL, SR), de -12 a +6 dB cada, na mesma rota FFmpeg → AC-3 5.1. Ordem dos canais compartilhada entre `SpeakerMix.toArray()`, `FfmpegAudioDecoder.setChannelGainsDb` e `channel_gain.h` (JNI recebe `int[6]`).

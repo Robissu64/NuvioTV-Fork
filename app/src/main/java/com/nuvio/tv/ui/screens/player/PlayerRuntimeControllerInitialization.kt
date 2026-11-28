@@ -1009,11 +1009,14 @@ internal fun PlayerRuntimeController.initializePlayer(
                 AudioOutputRouteDetector.isBluetoothMediaOutput(context)
             // Force-optical must never win over Bluetooth: AC3/DTS AudioTrack to A2DP fails hard.
             val isForcePassthroughActive = com.nuvio.tv.core.player.SpeakerMixPolicy.forceAc3(
-                playerSettings.speakerMix,
+                com.nuvio.tv.core.player.SpeakerMixPolicy.wantsRoute(
+                    playerSettings.speakerMix, playerSettings.stereoUpmixEnabled
+                ),
                 centerGainAc3StreamUrl == url,
                 !isBluetoothAudioOutput && playerSettings.decoderPriority != 0
             )
             if (isForcePassthroughActive) centerGainAc3StreamUrl = url
+            lastAppliedStereoUpmix = playerSettings.stereoUpmixEnabled
             // Audio review F4: force-AC3 no longer escalates the *global*
             // extension mode to PREFER (which put software AV1 video decode
             // ahead of MediaCodec). The FFmpeg audio renderer is instead
@@ -1109,7 +1112,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 audioOutputChannels = effectiveAudioOutputChannels,
                 downmixNormalizationEnabled = !playerSettings.maintainOriginalAudioOnDownmix,
                 forceOpticalPassthrough = isForcePassthroughActive,
-                channelGainsDb = playerSettings.speakerMix.toArray(),
+                channelGainsDb = playerSettings.speakerMix.outputGains(playerSettings.speakerMixPreserveDynamics),
                 deniedTranscodeMimes = deniedTranscodeMimes,
                 preferFfmpegAudio = preferFfmpegAudioActive,
                 matPassthroughEnabled = playerSettings.matPassthroughEnabled,
@@ -1126,9 +1129,11 @@ internal fun PlayerRuntimeController.initializePlayer(
                         audioOutputChannels = effectiveAudioOutputChannels,
                         downmixNormalizationEnabled = !playerSettings.maintainOriginalAudioOnDownmix,
                         forceOpticalPassthrough = isForcePassthroughActive,
-                        channelGainsDb = playerSettings.speakerMix.toArray(),
+                        channelGainsDb = playerSettings.speakerMix.outputGains(playerSettings.speakerMixPreserveDynamics),
                         deniedTranscodeMimes = deniedTranscodeMimes
                     )
+                    renderer?.setStereoUpmix(playerSettings.stereoUpmixEnabled)
+                    renderer?.setTestToneChannel(_uiState.value.speakerTestChannel?.ordinal ?: -1)
                     applyCenterMixLevel(_uiState.value.centerMixLevelDb)
                     updateAudioControlAvailability()
                 }
@@ -2488,7 +2493,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                 centerGainRebuildInFlight = false
                 // A click while the new decoder was being created must not retain an old gain.
                 val latest = currentPlayerSettingsForReport
-                ffmpegAudioRenderer?.setChannelGainsDb(latest.speakerMix.toArray())
+                ffmpegAudioRenderer?.setChannelGainsDb(latest.speakerMix.outputGains(latest.speakerMixPreserveDynamics))
+                ffmpegAudioRenderer?.setStereoUpmix(latest.stereoUpmixEnabled)
                 ffmpegAudioRenderer?.setForceOpticalPassthrough(
                     isSpeakerMixRouteEligible(latest) && centerGainAc3StreamUrl == currentStreamUrl
                 )

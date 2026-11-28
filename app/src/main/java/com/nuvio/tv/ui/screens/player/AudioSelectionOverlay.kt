@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,6 +61,8 @@ import com.nuvio.tv.core.player.SpeakerChannel
 import com.nuvio.tv.core.player.SpeakerMix
 import com.nuvio.tv.core.player.SpeakerMixPreset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
@@ -81,6 +84,13 @@ internal fun AudioSelectionOverlay(
     isSpeakerMixAvailable: Boolean,
     onSpeakerGainChange: (SpeakerChannel, Int) -> Unit,
     onSpeakerPresetApply: (SpeakerMixPreset) -> Unit,
+    speakerMixPreserveDynamics: Boolean,
+    stereoUpmixEnabled: Boolean,
+    speakerTestChannel: SpeakerChannel?,
+    speakerTestNeedsRoute: Boolean,
+    onSpeakerTestToggle: (SpeakerChannel?) -> Unit,
+    onPreserveDynamicsChange: (Boolean) -> Unit,
+    onStereoUpmixChange: (Boolean) -> Unit,
     persistAmplification: Boolean,
     onTrackSelected: (Int) -> Unit,
     onAudioDelayChange: (Int) -> Unit,
@@ -230,9 +240,16 @@ internal fun AudioSelectionOverlay(
             if (panelMode == AudioPanelMode.Mixer) {
                 SpeakerMixerContent(
                     mix = speakerMix,
+                    preserveDynamics = speakerMixPreserveDynamics,
+                    stereoUpmix = stereoUpmixEnabled,
+                    testChannel = speakerTestChannel,
+                    testNeedsRoute = speakerTestNeedsRoute,
                     presetFocusRequester = mixerPresetFocusRequester,
                     onGainChange = onSpeakerGainChange,
-                    onPresetApply = onSpeakerPresetApply
+                    onPresetApply = onSpeakerPresetApply,
+                    onTestToggle = onSpeakerTestToggle,
+                    onPreserveDynamicsChange = onPreserveDynamicsChange,
+                    onStereoUpmixChange = onStereoUpmixChange
                 )
             } else if (editorOpen) {
                 AudioControlsContent(
@@ -730,10 +747,24 @@ private enum class AudioPanelMode { Tracks, Adjustments, Mixer }
 @Composable
 private fun SpeakerMixerContent(
     mix: SpeakerMix,
+    preserveDynamics: Boolean,
+    stereoUpmix: Boolean,
+    testChannel: SpeakerChannel?,
+    testNeedsRoute: Boolean,
     presetFocusRequester: FocusRequester,
     onGainChange: (SpeakerChannel, Int) -> Unit,
-    onPresetApply: (SpeakerMixPreset) -> Unit
+    onPresetApply: (SpeakerMixPreset) -> Unit,
+    onTestToggle: (SpeakerChannel?) -> Unit,
+    onPreserveDynamicsChange: (Boolean) -> Unit,
+    onStereoUpmixChange: (Boolean) -> Unit
 ) {
+    // The test tone never outlives the mixer view (mode change or overlay closed).
+    val latestOnTestToggle by rememberUpdatedState(onTestToggle)
+    DisposableEffect(Unit) {
+        onDispose { latestOnTestToggle(null) }
+    }
+    val onLabel = stringResource(R.string.audio_speaker_on)
+    val offLabel = stringResource(R.string.audio_speaker_off)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -746,8 +777,17 @@ private fun SpeakerMixerContent(
             onClick = { onPresetApply(SpeakerMixPreset.after(mix)) },
             focusRequester = presetFocusRequester
         )
+        PanelActionRow(
+            label = stringResource(R.string.audio_speaker_preserve_dynamics, if (preserveDynamics) onLabel else offLabel),
+            onClick = { onPreserveDynamicsChange(!preserveDynamics) }
+        )
+        PanelActionRow(
+            label = stringResource(R.string.audio_stereo_upmix, if (stereoUpmix) onLabel else offLabel),
+            onClick = { onStereoUpmixChange(!stereoUpmix) }
+        )
         for (channel in SpeakerChannel.values()) {
             val db = mix[channel]
+            val testing = testChannel == channel
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -768,6 +808,13 @@ private fun SpeakerMixerContent(
                     }
                 }
                 MixerStepCard(
+                    icon = Icons.Default.GraphicEq,
+                    enabled = true,
+                    active = testing,
+                    contentDescription = stringResource(R.string.audio_speaker_test_cd),
+                    onClick = { onTestToggle(channel) }
+                )
+                MixerStepCard(
                     icon = Icons.Default.Remove,
                     enabled = db > SpeakerMix.MIN_DB,
                     onClick = { onGainChange(channel, db - 1) }
@@ -778,6 +825,27 @@ private fun SpeakerMixerContent(
                     onClick = { onGainChange(channel, db + 1) }
                 )
             }
+        }
+        val status = when {
+            testChannel != null -> stringResource(
+                R.string.audio_speaker_test_playing, stringResource(speakerNameRes(testChannel))
+            )
+            testNeedsRoute -> stringResource(R.string.audio_speaker_test_needs_route)
+            else -> null
+        }
+        if (status != null) {
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White
+            )
+        }
+        if (preserveDynamics && mix.clamped().maxBoostDb > 0) {
+            Text(
+                text = stringResource(R.string.audio_speaker_preserve_dynamics_shift, mix.clamped().maxBoostDb),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.85f)
+            )
         }
         Text(
             text = stringResource(R.string.audio_speaker_mixer_hint),
@@ -792,14 +860,17 @@ private fun SpeakerMixerContent(
 private fun MixerStepCard(
     icon: ImageVector,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    active: Boolean = false,
+    contentDescription: String? = null
 ) {
+    val activeFill = if (active) Color.White.copy(alpha = 0.28f) else Color.Transparent
     Card(
         onClick = { if (enabled) onClick() },
         modifier = Modifier.width(NuvioTheme.spacing.huge),
         colors = CardDefaults.colors(
-            containerColor = Color.Transparent,
-            focusedContainerColor = Color.Transparent
+            containerColor = activeFill,
+            focusedContainerColor = activeFill
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
         border = CardDefaults.border(
@@ -822,7 +893,7 @@ private fun MixerStepCard(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = null,
+                contentDescription = contentDescription,
                 tint = if (enabled) Color.White else Color.White.copy(alpha = 0.3f)
             )
         }

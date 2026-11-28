@@ -38,7 +38,8 @@ COMMON_OPTIONS="
     --disable-avdevice
     --disable-avformat
     --disable-swscale
-    --disable-avfilter
+    --enable-avfilter
+    --enable-filter=abuffer,abuffersink,aresample,surround
     --disable-symver
     --enable-swresample
     --enable-encoder=ac3
