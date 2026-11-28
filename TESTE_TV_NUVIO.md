@@ -1,5 +1,10 @@
 # Teste experimental — Nuvio V1.3
 
+## V1.6.2 (1367) — velocidade e sincronia do upmix
+
+- Atraso de áudio em 0, upmix ligado em "As Bem Armadas": vozes com o tom normal (sem aceleração) e sincronizadas com a boca. Testar também um seek (avançar/voltar) e conferir que a sincronia se mantém.
+- Conferir um filme 5.1 (E-AC-3/AC-3) com o mixer: deve continuar exatamente como antes.
+
 ## V1.6.1 (1366) — sincronia do upmix
 
 - Voltar o atraso de áudio para 0 e repetir o upmix em "As Bem Armadas": a voz deve ficar sincronizada (no máximo um ajuste fino de algumas dezenas de ms).

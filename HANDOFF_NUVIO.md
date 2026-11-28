@@ -1,5 +1,11 @@
 # Handoff Nuvio — 04/10/2026
 
+## V1.6.2 (1367) — upmix: velocidade e sincronia, 27/11/2026 (Claude Code)
+
+- Teste da 1366: áudio acelerado/voz fina e ainda ~0,6 s de atraso. Log: `AC3 encoder 48000 Hz (source 44100 Hz)` seguido de `(source 48000 Hz)`. Os quadros que saem do grafo `surround` vêm sem `sample_rate`; o resampler usava `codec_context->sample_rate`, que o próprio código troca para a taxa do encoder, e passava a tratar 44,1 kHz como 48 kHz (~9% rápido). Na 1365 não aparecia porque as duas taxas eram 44,1 kHz. Correção: quadros do grafo recebem a taxa da fonte.
+- Atraso: o `DecoderAudioRenderer` do Media3 1.8 entrega cada buffer do decoder ao sink como 1 unidade codificada (`handleBuffer(..., 1)`) e chama `handleDiscontinuity()` a cada buffer vazio (conferido com javap). Com upmix/MP3/AAC/DTS um buffer leva 0 ou 2 quadros AC-3: o sink contava áudio a menos e reancorava o relógio a cada buffer vazio (governor viu o relógio a 1,67x). Fontes E-AC-3/AC-3 5.1 nunca foram afetadas (1 pacote = 1 quadro).
+- Correção: `Ac3TranscodeAudioSink` (envolve o sink só do FfmpegAudioRenderer) conta os syncframes AC-3 de cada buffer e ignora as descontinuidades de buffer vazio enquanto a entrada é AC-3; o primeiro quadro AC-3 após início/seek leva o timestamp da primeira entrada (`FfmpegAudioDecoder`). Logs: `FfmpegAc3Sink: CENTER_TEST_V1_6: ...`.
+
 ## V1.6.1 (1366) — AC-3 sempre a 48 kHz, 27/11/2026 (Claude Code)
 
 - Teste na TV: tom de teste e upmix funcionaram, mas o upmix num filme estéreo MP3 44,1 kHz ("As Bem Armadas") saiu ~800 ms atrasado (usuário compensou com -0,800 s). `dumpsys media.audio_flinger` mostrou AC-3 **44100 Hz** na saída DIRECT|COMPRESS_OFFLOAD da TCL; as fontes 5.1 a 48 kHz sempre ficaram sincronizadas. O filtro surround soma só ~50 ms.

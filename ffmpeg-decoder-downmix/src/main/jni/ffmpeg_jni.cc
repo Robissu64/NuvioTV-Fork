@@ -830,6 +830,15 @@ static int upmixAndTranscode(DecoderContext* decoderContext, AVFrame* frame,
       clearUpmix(decoderContext);
       return AUDIO_DECODER_ERROR_INVALID_DATA;
     }
+    // V1.6.1: frames leaving the graph may carry no sample rate (seen on the TV:
+    // 44.1 kHz audio was then taken for 48 kHz and played ~9% fast, pitched up).
+    // The graph never changes the rate, so the source rate is the right one.
+    if (upmixed->sample_rate <= 0) {
+      upmixed->sample_rate = decoderContext->upmix_sample_rate;
+    }
+    if (upmixed->ch_layout.nb_channels <= 0) {
+      av_channel_layout_from_mask(&upmixed->ch_layout, AV_CH_LAYOUT_5POINT1);
+    }
     result = transcodeFrame(decoderContext, upmixed, downmixNormalizationEnabled,
                             channelGainsDb, testToneChannel,
                             out, growBuffer);

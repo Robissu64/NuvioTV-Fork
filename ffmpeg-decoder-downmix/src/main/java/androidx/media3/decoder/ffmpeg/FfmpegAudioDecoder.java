@@ -66,6 +66,14 @@ import java.util.List;
   private int outputBufferSize;
 
   private long nativeContext; // May be reassigned on resetting the codec.
+  /**
+   * V1.6.1: timestamp of the first input since (re)start on the AC-3 transcode. The first
+   * AC-3 frame only comes out once the encoder FIFO (and the upmix window) filled up,
+   * several packets later; stamping it with that later packet's time would start the
+   * audio clock late by the backlog. It carries the time of the first input instead.
+   */
+  private long ac3AnchorTimeUs = C.TIME_UNSET;
+  private boolean ac3Anchored;
   private boolean hasOutputFormat;
   private volatile int channelCount;
   private volatile int sampleRate;
@@ -135,6 +143,11 @@ import java.util.List;
       if (nativeContext == 0) {
         return new FfmpegDecoderException("Error resetting (see logcat).");
       }
+      ac3AnchorTimeUs = C.TIME_UNSET;
+      ac3Anchored = false;
+    }
+    if (outputEncoding == C.ENCODING_AC3 && !ac3Anchored && ac3AnchorTimeUs == C.TIME_UNSET) {
+      ac3AnchorTimeUs = inputBuffer.timeUs;
     }
     ByteBuffer inputData = Util.castNonNull(inputBuffer.data);
     int inputSize = inputData.limit();
@@ -164,6 +177,12 @@ import java.util.List;
       // There's no need to output empty buffers.
       outputBuffer.shouldBeSkipped = true;
       return null;
+    }
+    if (outputEncoding == C.ENCODING_AC3 && !ac3Anchored) {
+      if (ac3AnchorTimeUs != C.TIME_UNSET) {
+        outputBuffer.timeUs = ac3AnchorTimeUs;
+      }
+      ac3Anchored = true;
     }
     if (!hasOutputFormat) {
       channelCount = ffmpegGetChannelCount(nativeContext);

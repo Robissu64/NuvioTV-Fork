@@ -107,7 +107,8 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
       @Nullable Handler eventHandler,
       @Nullable AudioRendererEventListener eventListener,
       AudioSink audioSink) {
-    super(eventHandler, eventListener, audioSink);
+    // V1.6.1: exact AC-3 access-unit accounting for the transcode (see Ac3TranscodeAudioSink).
+    super(eventHandler, eventListener, new Ac3TranscodeAudioSink(audioSink));
   }
 
   @Override
