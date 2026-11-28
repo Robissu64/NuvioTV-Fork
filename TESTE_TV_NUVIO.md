@@ -1,5 +1,9 @@
 # Teste experimental — Nuvio V1.3
 
+## V1.6.3 (1368) — upmix sem aceleração
+
+- Mesmo teste da 1367: vozes no tom normal, sincronia mantida, inclusive após avançar/voltar.
+
 ## V1.6.2 (1367) — velocidade e sincronia do upmix
 
 - Atraso de áudio em 0, upmix ligado em "As Bem Armadas": vozes com o tom normal (sem aceleração) e sincronizadas com a boca. Testar também um seek (avançar/voltar) e conferir que a sincronia se mantém.

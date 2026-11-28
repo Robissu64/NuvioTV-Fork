@@ -94,11 +94,14 @@ static const int AUDIO_DECODER_ERROR_OTHER = -2;
 struct DecoderContext {
   AVCodecContext* codec_context;
   SwrContext* resample_context;
-  // Input sample rate the resampler was configured with. Tracked separately
-  // because the transcode path may resample to a different output rate, so
-  // codec_context->sample_rate (mutated below to report the OUTPUT rate to the
-  // Java layer) can no longer double as the reconfigure comparator.
+  // Input sample rate the resampler was configured with.
   int configured_input_sample_rate;
+  // V1.6.3: rate of the AC-3 the transcode emits, reported to Java by
+  // ffmpegGetSampleRate. Earlier versions wrote it into
+  // codec_context->sample_rate instead, but FFmpeg stamps decoded frames with
+  // that field, so a 44.1 kHz source was then labelled 48 kHz, never
+  // resampled and played ~9% fast (invisible while sources were 48 kHz).
+  int transcode_output_sample_rate;
   // Input sample format the resampler was configured with. The upmix graph
   // hands float-planar frames to the resampler whatever the decoder's own
   // format is, so codec_context->sample_fmt cannot be the comparator either.
@@ -385,7 +388,11 @@ AUDIO_DECODER_FUNC(jint, ffmpegGetSampleRate, jlong context) {
     LOGE("Context must be non-NULL.");
     return -1;
   }
-  return ((DecoderContext*)context)->codec_context->sample_rate;
+  DecoderContext* decoderContext = (DecoderContext*)context;
+  if (decoderContext->transcode_to_ac3 && decoderContext->transcode_output_sample_rate > 0) {
+    return decoderContext->transcode_output_sample_rate;
+  }
+  return decoderContext->codec_context->sample_rate;
 }
 
 AUDIO_DECODER_FUNC(jlong, ffmpegReset, jlong jContext, jbyteArray extraData) {
@@ -786,9 +793,9 @@ static int transcodeFrame(DecoderContext* decoderContext, AVFrame* frame,
       av_packet_unref(decoderContext->encoder_packet);
     }
   }
-  // Report the encoder's output rate (may differ from the source rate for
-  // hi-res inputs); ffmpegGetSampleRate feeds the Java-side output format.
-  codecContext->sample_rate = decoderContext->encoder_context != NULL
+  // Report the encoder's output rate (may differ from the source rate) through
+  // ffmpegGetSampleRate, never through codec_context (see the field comment).
+  decoderContext->transcode_output_sample_rate = decoderContext->encoder_context != NULL
       ? decoderContext->encoder_context->sample_rate
       : sampleRate;
   return 0;

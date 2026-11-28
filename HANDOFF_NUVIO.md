@@ -1,5 +1,10 @@
 # Handoff Nuvio — 04/10/2026
 
+## V1.6.3 (1368) — upmix sem aceleração, 27/11/2026 (Claude Code)
+
+- Teste da 1367: sincronia corrigida (log `AC3 buffer with 2 syncframes counted as 2`, descontinuidades de buffer vazio ignoradas; Preservar dinâmica confirmado: C+5 → C 0, demais −5), mas áudio ainda acelerado e `UnexpectedDiscontinuityException` a cada ~2,3 s (+204 ms = deriva de 9%).
+- Causa real: o transcode gravava a taxa de saída em `codec_context->sample_rate` para o Java ler. O FFmpeg carimba cada quadro decodificado com esse campo (o decoder MP3 só o restaura depois de alocar o quadro), então a fonte 44,1 kHz era rotulada 48 kHz e não era reamostrada. Correção: campo próprio `transcode_output_sample_rate`, devolvido por `ffmpegGetSampleRate`; o contexto do decoder não é mais alterado.
+
 ## V1.6.2 (1367) — upmix: velocidade e sincronia, 27/11/2026 (Claude Code)
 
 - Teste da 1366: áudio acelerado/voz fina e ainda ~0,6 s de atraso. Log: `AC3 encoder 48000 Hz (source 44100 Hz)` seguido de `(source 48000 Hz)`. Os quadros que saem do grafo `surround` vêm sem `sample_rate`; o resampler usava `codec_context->sample_rate`, que o próprio código troca para a taxa do encoder, e passava a tratar 44,1 kHz como 48 kHz (~9% rápido). Na 1365 não aparecia porque as duas taxas eram 44,1 kHz. Correção: quadros do grafo recebem a taxa da fonte.
