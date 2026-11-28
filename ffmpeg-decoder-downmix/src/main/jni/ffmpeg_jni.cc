@@ -218,19 +218,14 @@ void clearResampler(DecoderContext* decoderContext);
 /** Frees the stereo upmix graph (buffered samples are dropped: flush/seek). */
 void clearUpmix(DecoderContext* decoderContext);
 
-// AC-3 encoding only accepts 32/44.1/48 kHz. Map arbitrary input rates to the
-// nearest legal target, preferring an integer resample ratio: 88.2/176.4 kHz
-// -> 44.1 kHz, 96/192 kHz (and anything else) -> 48 kHz. Standard rates pass
-// through untouched so the existing <=48 kHz behaviour is byte-identical.
-static int ac3TargetSampleRate(int inputRate) {
-  switch (inputRate) {
-    case 32000:
-    case 44100:
-    case 48000:
-      return inputRate;
-    default:
-      return (inputRate > 0 && inputRate % 44100 == 0) ? 44100 : 48000;
-  }
+// V1.6.1: the AC-3 stream always goes out at 48 kHz. 32/44.1 kHz are legal
+// AC-3 rates, but the TCL TV sends them through a slow internal path (seen on
+// the stereo upmix: 44.1 kHz AC-3 on the compress-offload output played about
+// 800 ms late, while 48 kHz AC-3 from 5.1 sources stays in sync). Every film
+// soundtrack and every HDMI/ARC/optical sink handles 48 kHz AC-3; anything
+// else is resampled to it before encoding.
+static int ac3TargetSampleRate(int /* inputRate */) {
+  return 48000;
 }
 
 bool copyChannelLayout(const AVChannelLayout* source, AVChannelLayout* destination);
@@ -1085,6 +1080,7 @@ int configureResampler(DecoderContext* decoderContext, AVFrame* frame,
       return AUDIO_DECODER_ERROR_OTHER;
     }
     decoderContext->encoder_context = enc_ctx;
+    LOGD("CENTER_TEST_V1_6: AC3 encoder %d Hz (source %d Hz)", enc_ctx->sample_rate, inputSampleRate);
 
     decoderContext->fifo = av_audio_fifo_alloc(enc_ctx->sample_fmt, enc_ctx->ch_layout.nb_channels, 1);
     if (!decoderContext->fifo) {

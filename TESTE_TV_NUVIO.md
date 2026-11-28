@@ -1,5 +1,9 @@
 # Teste experimental — Nuvio V1.3
 
+## V1.6.1 (1366) — sincronia do upmix
+
+- Voltar o atraso de áudio para 0 e repetir o upmix em "As Bem Armadas": a voz deve ficar sincronizada (no máximo um ajuste fino de algumas dezenas de ms).
+
 ## V1.6 (1365) — tom de teste, upmix e preservar dinâmica
 
 - Tom de teste: com um preset diferente de Original e o filme rodando, abrir Áudio → Mixer 5.1 e apertar o botão de onda de cada caixa. Deve soar um chiado só naquela caixa; apertar de novo (ou outra caixa) troca/desliga. Para sozinho em 30 s e ao fechar o mixer.

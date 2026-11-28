@@ -336,8 +336,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("tvTest")) { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(1365)
-            output.versionName.set("0.9.0-center-v1.6-upmix")
+            output.versionCode.set(1366)
+            output.versionName.set("0.9.0-center-v1.6.1-48k")
         }
     }
 }

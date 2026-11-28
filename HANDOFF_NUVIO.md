@@ -1,5 +1,10 @@
 # Handoff Nuvio — 04/10/2026
 
+## V1.6.1 (1366) — AC-3 sempre a 48 kHz, 27/11/2026 (Claude Code)
+
+- Teste na TV: tom de teste e upmix funcionaram, mas o upmix num filme estéreo MP3 44,1 kHz ("As Bem Armadas") saiu ~800 ms atrasado (usuário compensou com -0,800 s). `dumpsys media.audio_flinger` mostrou AC-3 **44100 Hz** na saída DIRECT|COMPRESS_OFFLOAD da TCL; as fontes 5.1 a 48 kHz sempre ficaram sincronizadas. O filtro surround soma só ~50 ms.
+- Correção: `ac3TargetSampleRate` agora devolve sempre 48000 (32/44,1/88,2 kHz são reamostrados antes do encoder). Log novo: `CENTER_TEST_V1_6: AC3 encoder 48000 Hz (source N Hz)`.
+
 ## V1.6 (1365) — tom de teste, upmix estéreo, preservar dinâmica, 27/11/2026 (Claude Code)
 
 - Tom de teste por caixa: ruído rosa (~-30 dBFS RMS, fade-in de 20 ms) substitui o áudio do filme numa caixa só, com o ganho do mixer aplicado por cima. Botão em cada linha do mixer; para sozinho em 30 s, ao sair do mixer ou ao fechar o painel. Precisa da rota AC-3 ativa e do vídeo rodando. Gerador em `test_tone.h`; logs `CENTER_TEST_V1_6: test tone on <canal>` / `off` e `CENTER_GAIN_TEST: tone ...`.
