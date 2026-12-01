@@ -1583,10 +1583,11 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                 if (event.channel == null || event.channel == current) null else event.channel
             )
         }
-        is PlayerEvent.OnSetSpeakerMixPreserveDynamics -> {
+        is PlayerEvent.OnSetSubwoofer -> {
             if (_uiState.value.isSpeakerMixAvailable) {
-                _uiState.update { it.copy(speakerMixPreserveDynamics = event.enabled) }
-                scope.launch { playerSettingsDataStore.setSpeakerMixPreserveDynamics(event.enabled) }
+                val next = event.settings.clamped()
+                _uiState.update { it.copy(subwoofer = next) }
+                scope.launch { playerSettingsDataStore.setSubwooferSettings(next) }
             }
         }
         is PlayerEvent.OnSetStereoUpmix -> {

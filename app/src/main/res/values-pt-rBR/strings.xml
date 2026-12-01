@@ -1718,7 +1718,7 @@
     <string name="audio_speaker_mixer">Mixer 5.1 das caixas</string>
     <string name="audio_speaker_mixer_row">Mixer 5.1 · %1$s</string>
     <string name="audio_speaker_mixer_sub">Ajusta cada caixa de −12 a +6 dB e recodifica o áudio surround em AC-3 5.1. Somente no ExoPlayer interno com decodificadores do app.</string>
-    <string name="audio_speaker_mixer_hint">Salvo automaticamente. A primeira mudança pode recarregar brevemente a reprodução. Picos protegidos nas caixas reforçadas.</string>
+    <string name="audio_speaker_mixer_hint">Salvo automaticamente. A primeira mudança pode recarregar brevemente a reprodução. Sem limitador de pico: reforços muito altos podem distorcer.</string>
     <string name="audio_speaker_preset">Predefinição: %1$s</string>
     <string name="audio_speaker_preset_sub">Pressione para alternar: Original, Diálogo, Noite, Cinema.</string>
     <string name="audio_speaker_preset_original">Original</string>
@@ -1738,12 +1738,14 @@
     <string name="audio_speaker_short_lfe">Sub</string>
     <string name="audio_speaker_short_surround_left">TE</string>
     <string name="audio_speaker_short_surround_right">TD</string>
+    <string name="audio_sub_redirect">Graves para o subwoofer: %1$s</string>
+    <string name="audio_sub_redirect_value">abaixo de %1$d Hz</string>
+    <string name="audio_sub_redirect_sub">Tira das cinco caixas tudo abaixo da frequência escolhida e manda para o subwoofer, como o gerenciamento de graves de um cinema. As caixas da soundbar não tocam grave profundo, mas os filmes costumam colocar grave nelas. Pressione para alternar: Desligado, 80, 100, 120 Hz.</string>
+    <string name="audio_sub_boost">Reforço de sub-grave: %1$s</string>
+    <string name="audio_sub_boost_value">+%1$d dB</string>
+    <string name="audio_sub_boost_sub">Realça o grave mais profundo (por volta de 20-50 Hz) no subwoofer, onde o subwoofer da soundbar começa a perder força. Infrassom abaixo de 16 Hz é filtrado. Sem limitador de pico. Pressione para alternar: Desligado, +3, +6, +9 dB.</string>
     <string name="audio_speaker_on">Ligado</string>
     <string name="audio_speaker_off">Desligado</string>
-    <string name="audio_speaker_preserve_dynamics">Preservar dinâmica: %1$s</string>
-    <string name="audio_speaker_preserve_dynamics_title">Preservar dinâmica</string>
-    <string name="audio_speaker_preserve_dynamics_sub">Em vez de subir uma caixa, abaixa as outras na mesma proporção. O equilíbrio fica idêntico e picos como explosões nunca são limitados; suba o volume da soundbar para compensar.</string>
-    <string name="audio_speaker_preserve_dynamics_shift">Mixagem %1$d dB mais baixa: suba o volume da soundbar para compensar.</string>
     <string name="audio_stereo_upmix">Expandir estéreo para 5.1: %1$s</string>
     <string name="audio_stereo_upmix_title">Expandir estéreo para 5.1</string>
     <string name="audio_stereo_upmix_sub">Espalha filmes e séries que só têm áudio estéreo por todas as caixas: vozes na central, ambiência nas traseiras, graves no subwoofer. Vale para faixas estéreo, e o mixer passa a funcionar nelas também.</string>

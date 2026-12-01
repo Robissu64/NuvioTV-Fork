@@ -78,8 +78,8 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
     onSetTunnelingEnabled: (Boolean) -> Unit,
     onSetSpeakerGainDb: (com.nuvio.tv.core.player.SpeakerChannel, Int) -> Unit,
     onSetSpeakerMix: (com.nuvio.tv.core.player.SpeakerMix) -> Unit,
-    onSetSpeakerMixPreserveDynamics: (Boolean) -> Unit,
     onSetStereoUpmixEnabled: (Boolean) -> Unit,
+    onSetSubwoofer: (com.nuvio.tv.core.player.SubwooferSettings) -> Unit,
     onSetAllowAc3Passthrough: (Boolean) -> Unit,
     onSetAllowEac3Passthrough: (Boolean) -> Unit,
     onSetAllowTrueHdPassthrough: (Boolean) -> Unit,
@@ -294,17 +294,6 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
                     showChevron = false
                 )
             }
-            item(key = "audio_speaker_preserve_dynamics") {
-                ToggleSettingsItem(
-                    icon = Icons.Default.VolumeUp,
-                    title = stringResource(R.string.audio_speaker_preserve_dynamics_title),
-                    subtitle = stringResource(R.string.audio_speaker_preserve_dynamics_sub),
-                    isChecked = playerSettings.speakerMixPreserveDynamics,
-                    onCheckedChange = onSetSpeakerMixPreserveDynamics,
-                    onFocused = onItemFocused,
-                    enabled = mixerEnabled
-                )
-            }
             item(key = "audio_stereo_upmix") {
                 ToggleSettingsItem(
                     icon = Icons.Default.VolumeUp,
@@ -314,6 +303,35 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
                     onCheckedChange = onSetStereoUpmixEnabled,
                     onFocused = onItemFocused,
                     enabled = mixerEnabled
+                )
+            }
+            val subwoofer = playerSettings.subwoofer
+            item(key = "audio_sub_redirect") {
+                NavigationSettingsItem(
+                    icon = Icons.Default.VolumeUp,
+                    title = stringResource(
+                        R.string.audio_sub_redirect,
+                        com.nuvio.tv.ui.screens.player.subwooferRedirectLabel(subwoofer, stringResource(R.string.audio_speaker_off))
+                    ),
+                    subtitle = stringResource(R.string.audio_sub_redirect_sub),
+                    onClick = { onSetSubwoofer(subwoofer.nextRedirect()) },
+                    onFocused = onItemFocused,
+                    enabled = mixerEnabled,
+                    showChevron = false
+                )
+            }
+            item(key = "audio_sub_boost") {
+                NavigationSettingsItem(
+                    icon = Icons.Default.VolumeUp,
+                    title = stringResource(
+                        R.string.audio_sub_boost,
+                        com.nuvio.tv.ui.screens.player.subwooferBoostLabel(subwoofer, stringResource(R.string.audio_speaker_off))
+                    ),
+                    subtitle = stringResource(R.string.audio_sub_boost_sub),
+                    onClick = { onSetSubwoofer(subwoofer.nextBoost()) },
+                    onFocused = onItemFocused,
+                    enabled = mixerEnabled,
+                    showChevron = false
                 )
             }
             com.nuvio.tv.core.player.SpeakerChannel.values().forEach { channel ->

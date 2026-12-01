@@ -29,6 +29,7 @@
 #include <string.h>
 #include "channel_gain.h"
 #include "test_tone.h"
+#include "bass_manager.h"
 
 extern "C" {
 #ifdef __cplusplus
@@ -124,16 +125,22 @@ struct DecoderContext {
   AVFrame* encoder_frame;
   AVPacket* encoder_packet;
   bool encoder_initialized;
-  // 5.1 mixer (V1.5): per-channel gain state, last logged gains (so each
-  // change shows up once in logcat) and one-shot limiter log per channel.
+  // 5.1 mixer (V1.5): per-channel gain state and last logged gains (so each
+  // change shows up once in logcat).
   nuvio_gain::State channel_gain_state[nuvio_gain::kMixerChannels];
   int logged_gains_db[nuvio_gain::kMixerChannels];
   bool gains_logged_once;
-  bool limiter_logged[nuvio_gain::kMixerChannels];
   // V1.6 per-speaker test tone: generator state and the channel (+1, 0 = off)
   // currently playing, so starts/stops/switches are logged and faded in once.
   nuvio_tone::State tone_state;
   int tone_channel_plus1;
+  // V1.7 subwoofer management: settings of the current decode call and the
+  // filter state (bass_manager.h); logged_bass_* (+1 sentinel) log changes.
+  int bass_crossover_hz;
+  int sub_boost_db;
+  nuvio_bass::State bass_state;
+  int logged_bass_crossover_plus1;
+  int logged_sub_boost_plus1;
   // V1.6 stereo -> 5.1 upmix: libavfilter "surround" graph, rebuilt whenever
   // the stereo input format changes and dropped on flush/seek.
   AVFilterGraph* upmix_graph;
@@ -308,7 +315,9 @@ AUDIO_DECODER_FUNC(jint, ffmpegDecode, jlong context, jobject inputData,
                    jboolean downmixNormalizationEnabled,
                    jintArray channelGainsDb,
                    jint testToneChannel,
-                   jboolean stereoUpmix) {
+                   jboolean stereoUpmix,
+                   jint bassCrossoverHz,
+                   jint subBoostDb) {
   if (!context) {
     LOGE("Context must be non-NULL.");
     return -1;
@@ -344,6 +353,8 @@ AUDIO_DECODER_FUNC(jint, ffmpegDecode, jlong context, jobject inputData,
       gains[i] = nuvio_gain::clampDb(values[i]);
     }
   }
+  ((DecoderContext*)context)->bass_crossover_hz = nuvio_bass::clampCrossover(bassCrossoverHz);
+  ((DecoderContext*)context)->sub_boost_db = nuvio_bass::clampBoost(subBoostDb);
   const int ret =
       decodePacket((DecoderContext*)context, packet, outputBuffer, outputSize,
                    userCenterMixLevelDb,
@@ -712,27 +723,52 @@ static int transcodeFrame(DecoderContext* decoderContext, AVFrame* frame,
     decoderContext->tone_channel_plus1 = 0;
   }
 
+  // V1.7 subwoofer management, before the mixer so the Subwoofer gain also
+  // scales the redirected bass. Skipped while a test tone plays (the tone must
+  // stay on the one speaker being identified).
+  nuvio_bass::configure(&decoderContext->bass_state, decoderContext->bass_crossover_hz,
+                        decoderContext->sub_boost_db, encoderRate);
+  if (decoderContext->logged_bass_crossover_plus1 != decoderContext->bass_state.crossoverHz + 1 ||
+      decoderContext->logged_sub_boost_plus1 != decoderContext->bass_state.boostDb + 1) {
+    LOGD("CENTER_TEST_V1_7: subwoofer redirect %d Hz, sub-bass boost %+d dB",
+         decoderContext->bass_state.crossoverHz, decoderContext->bass_state.boostDb);
+    decoderContext->logged_bass_crossover_plus1 = decoderContext->bass_state.crossoverHz + 1;
+    decoderContext->logged_sub_boost_plus1 = decoderContext->bass_state.boostDb + 1;
+  }
+  if (testToneChannel < 0 && nuvio_bass::active(&decoderContext->bass_state)) {
+    static const AVChannel kMainIds[nuvio_bass::kMains] = {
+        AV_CHAN_FRONT_LEFT, AV_CHAN_FRONT_RIGHT, AV_CHAN_FRONT_CENTER,
+        AV_CHAN_SIDE_LEFT, AV_CHAN_SIDE_RIGHT};
+    float* mains[nuvio_bass::kMains];
+    for (int m = 0; m < nuvio_bass::kMains; ++m) {
+      const int index = av_channel_layout_index_from_channel(
+          &decoderContext->output_layout, kMainIds[m]);
+      mains[m] = index >= 0 && index < nb_channels
+          ? reinterpret_cast<float*>(converted_data[index]) : nullptr;
+    }
+    const int lfeIndex = av_channel_layout_index_from_channel(
+        &decoderContext->output_layout, AV_CHAN_LOW_FREQUENCY);
+    float* lfe = lfeIndex >= 0 && lfeIndex < nb_channels
+        ? reinterpret_cast<float*>(converted_data[lfeIndex]) : nullptr;
+    nuvio_bass::process(&decoderContext->bass_state, mains, lfe, convertedSamples);
+  }
+
   // 5.1 mixer: each speaker is found by layout, never by a fixed index.
   // Channels absent from the source are silent, so their gain is moot.
   for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
     const int index = av_channel_layout_index_from_channel(
         &decoderContext->output_layout, kMixerChannelIds[k]);
     if (index < 0 || index >= nb_channels) continue;
-    const nuvio_gain::Result gainResult = nuvio_gain::process(
+    nuvio_gain::process(
         reinterpret_cast<float*>(converted_data[index]), convertedSamples,
         channelGainsDb[k], encoderRate, &decoderContext->channel_gain_state[k]);
-    if (gainResult == nuvio_gain::kLimited && !decoderContext->limiter_logged[k]) {
-      LOGD("CENTER_TEST_V1_5: %s safety limiter engaged (boost reduced on a peak)",
-           kMixerChannelNames[k]);
-      decoderContext->limiter_logged[k] = true;
-    }
   }
   bool gainsChanged = !decoderContext->gains_logged_once;
   for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
     if (decoderContext->logged_gains_db[k] != channelGainsDb[k]) gainsChanged = true;
   }
   if (gainsChanged) {
-    LOGD("CENTER_TEST_V1_5: mixer FL%+d FR%+d C%+d LFE%+d SL%+d SR%+d dB, AC3 5.1",
+    LOGD("CENTER_TEST_V1_7: mixer FL%+d FR%+d C%+d LFE%+d SL%+d SR%+d dB, AC3 5.1, no limiter",
          channelGainsDb[0], channelGainsDb[1], channelGainsDb[2],
          channelGainsDb[3], channelGainsDb[4], channelGainsDb[5]);
     for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
@@ -1181,6 +1217,7 @@ void clearResampler(DecoderContext* decoderContext) {
   for (int k = 0; k < nuvio_gain::kMixerChannels; ++k) {
     nuvio_gain::reset(&decoderContext->channel_gain_state[k]);
   }
+  nuvio_bass::reset(&decoderContext->bass_state);
 
   // Free encoder resources on reset to allow reconfiguration with correct parameters
   if (decoderContext->encoder_context) {

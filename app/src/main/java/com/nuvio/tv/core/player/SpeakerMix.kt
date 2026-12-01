@@ -59,24 +59,6 @@ data class SpeakerMix(
     /** Order FL, FR, FC, LFE, SL, SR: must match FfmpegAudioDecoder / channel_gain.h. */
     fun toArray(): IntArray = intArrayOf(frontLeft, frontRight, center, lfe, surroundLeft, surroundRight)
 
-    /** Largest boost in the mix (0 when no speaker is above 0 dB). */
-    val maxBoostDb: Int
-        get() = maxOf(0, toArray().maxOrNull() ?: 0)
-
-    /**
-     * Gains actually sent to the decoder. With [preserveDynamics] the whole mix is
-     * shifted down by its largest boost, so no speaker goes above 0 dB: the balance
-     * between speakers is identical, the safety limiter never has anything to take
-     * back (explosions keep every peak), and the overall level drops by
-     * [maxBoostDb], which the user compensates on the soundbar volume.
-     */
-    fun outputGains(preserveDynamics: Boolean): IntArray {
-        val gains = clamped().toArray()
-        if (!preserveDynamics) return gains
-        val shift = clamped().maxBoostDb
-        return IntArray(gains.size) { (gains[it] - shift).coerceAtLeast(OUTPUT_MIN_DB) }
-    }
-
     /** Compact description of the non-zero channels, e.g. "C +4 · LFE -6". */
     fun summary(labels: (SpeakerChannel) -> String): String =
         SpeakerChannel.values()
@@ -86,8 +68,6 @@ data class SpeakerMix(
     companion object {
         const val MIN_DB = -12
         const val MAX_DB = 6
-        /** Native floor (channel_gain.h kMinDb): -12 shifted down by up to 6 dB still fits. */
-        const val OUTPUT_MIN_DB = -24
 
         fun clampDb(db: Int): Int = db.coerceIn(MIN_DB, MAX_DB)
 
@@ -111,5 +91,33 @@ enum class SpeakerMixPreset(val mix: SpeakerMix) {
     companion object {
         /** Preset that follows the current mix (a custom mix starts the cycle again). */
         fun after(mix: SpeakerMix): SpeakerMixPreset = mix.preset?.next() ?: ORIGINAL
+    }
+}
+
+/**
+ * V1.7 subwoofer management on the AC-3 route (see bass_manager.h).
+ * [redirectHz]: bass below it moves from the five main speakers to the subwoofer (0 = off).
+ * [boostDb]: sub-bass shelf on the subwoofer channel (0 = off).
+ */
+data class SubwooferSettings(val redirectHz: Int = 0, val boostDb: Int = 0) {
+    val isActive: Boolean
+        get() = clamped().let { it.redirectHz > 0 || it.boostDb > 0 }
+
+    fun clamped(): SubwooferSettings = SubwooferSettings(clampRedirect(redirectHz), clampBoost(boostDb))
+
+    fun nextRedirect(): SubwooferSettings = copy(redirectHz = next(REDIRECT_CHOICES_HZ, clampRedirect(redirectHz)))
+
+    fun nextBoost(): SubwooferSettings = copy(boostDb = next(BOOST_CHOICES_DB, clampBoost(boostDb)))
+
+    companion object {
+        val REDIRECT_CHOICES_HZ = listOf(0, 80, 100, 120)
+        val BOOST_CHOICES_DB = listOf(0, 3, 6, 9)
+
+        fun clampRedirect(hz: Int): Int = if (hz in REDIRECT_CHOICES_HZ) hz else 0
+
+        fun clampBoost(db: Int): Int = BOOST_CHOICES_DB.lastOrNull { it <= db } ?: 0
+
+        private fun next(choices: List<Int>, current: Int): Int =
+            choices[(choices.indexOf(current).coerceAtLeast(0) + 1) % choices.size]
     }
 }

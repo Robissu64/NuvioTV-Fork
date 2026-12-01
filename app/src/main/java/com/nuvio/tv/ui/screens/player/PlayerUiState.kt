@@ -105,10 +105,10 @@ data class PlayerUiState(
     /** 5.1 mixer (AC-3 transcode path). */
     val speakerMix: com.nuvio.tv.core.player.SpeakerMix = com.nuvio.tv.core.player.SpeakerMix(),
     val isSpeakerMixAvailable: Boolean = false,
-    /** V1.6: mix shifted down so no speaker is boosted (no limiting). */
-    val speakerMixPreserveDynamics: Boolean = false,
     /** V1.6: stereo sources upmixed to 5.1. */
     val stereoUpmixEnabled: Boolean = false,
+    /** V1.7: subwoofer management. */
+    val subwoofer: com.nuvio.tv.core.player.SubwooferSettings = com.nuvio.tv.core.player.SubwooferSettings(),
     /** V1.6: speaker currently playing the test tone, or null. */
     val speakerTestChannel: com.nuvio.tv.core.player.SpeakerChannel? = null,
     /** V1.6: a test was requested while the AC-3 5.1 route was off. */
@@ -302,8 +302,8 @@ sealed class PlayerEvent {
     data class OnApplySpeakerMixPreset(val preset: com.nuvio.tv.core.player.SpeakerMixPreset) : PlayerEvent()
     /** Toggles the test tone on [channel]; null stops it. */
     data class OnToggleSpeakerTest(val channel: com.nuvio.tv.core.player.SpeakerChannel?) : PlayerEvent()
-    data class OnSetSpeakerMixPreserveDynamics(val enabled: Boolean) : PlayerEvent()
     data class OnSetStereoUpmix(val enabled: Boolean) : PlayerEvent()
+    data class OnSetSubwoofer(val settings: com.nuvio.tv.core.player.SubwooferSettings) : PlayerEvent()
     data class OnSelectSubtitleTrack(val index: Int) : PlayerEvent()
     data object OnDisableSubtitles : PlayerEvent()
     data class OnSelectAddonSubtitle(val subtitle: Subtitle) : PlayerEvent()

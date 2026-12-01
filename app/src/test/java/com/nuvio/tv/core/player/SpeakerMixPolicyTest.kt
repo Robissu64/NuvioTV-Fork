@@ -47,4 +47,9 @@ class SpeakerMixPolicyTest {
         assertFalse(SpeakerMixPolicy.upmixChangeNeedsRebuild(true, false, true, 2))
         assertFalse(SpeakerMixPolicy.upmixChangeNeedsRebuild(true, true, false, 2))
     }
+    @Test fun subwooferManagementAloneWantsTheRoute() {
+        assertTrue(SpeakerMixPolicy.wantsRoute(neutral, false, subwooferActive = true))
+        assertTrue(SpeakerMixPolicy.needsRouteRebuild(SpeakerMixPolicy.wantsRoute(neutral, false, true), false, true))
+        assertFalse(SpeakerMixPolicy.wantsRoute(neutral, false, subwooferActive = false))
+    }
 }

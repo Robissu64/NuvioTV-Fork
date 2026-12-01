@@ -2,8 +2,10 @@
 // File name kept for the existing CI step; it now covers the 5.1 mixer gains.
 #include "../ffmpeg-decoder-downmix/src/main/jni/channel_gain.h"
 #include "../ffmpeg-decoder-downmix/src/main/jni/test_tone.h"
+#include "../ffmpeg-decoder-downmix/src/main/jni/bass_manager.h"
 #include <cassert>
 #include <cmath>
+#include <algorithm>
 #include <cstring>
 #include <iostream>
 #include <limits>
@@ -20,6 +22,33 @@ static State fresh() {
   std::memset(&s, 0, sizeof(s));  // same as the calloc'ed DecoderContext
   return s;
 }
+
+// Bass manager helpers: run `seconds` of sines through a fresh 5.1 state and
+// return the steady-state peak of each plane (last half second).
+struct Planes { std::vector<float> fl, fr, fc, lfe, sl, sr; };
+
+static Planes runBass(int crossover, int boost, double hzMain, double ampMain, double hzLfe, double ampLfe) {
+  nuvio_bass::State st;
+  std::memset(&st, 0, sizeof(st));
+  nuvio_bass::configure(&st, crossover, boost, kRate);
+  const int total = kRate * 3;
+  Planes p;
+  for (auto* v : {&p.fl, &p.fr, &p.fc, &p.lfe, &p.sl, &p.sr}) v->assign(total, 0.0f);
+  for (int i = 0; i < total; ++i) {
+    const double t = static_cast<double>(i) / kRate;
+    p.fc[i] = static_cast<float>(ampMain * std::sin(2.0 * 3.141592653589793 * hzMain * t));
+    p.lfe[i] = static_cast<float>(ampLfe * std::sin(2.0 * 3.141592653589793 * hzLfe * t));
+  }
+  for (int off = 0; off < total; off += kBlock) {
+    const int n = std::min(kBlock, total - off);
+    float* mains[nuvio_bass::kMains] = {&p.fl[off], &p.fr[off], &p.fc[off], &p.sl[off], &p.sr[off]};
+    nuvio_bass::process(&st, mains, &p.lfe[off], n);
+  }
+  for (auto* v : {&p.fl, &p.fr, &p.fc, &p.lfe, &p.sl, &p.sr}) v->erase(v->begin(), v->end() - kRate / 2);
+  return p;
+}
+
+static double toDb(double x) { return 20.0 * std::log10(x > 1e-12 ? x : 1e-12); }
 
 static float maxAbs(const std::vector<float>& v) {
   float m = 0.0f;
@@ -61,20 +90,19 @@ int main() {
     assert(x[0] == 0.1f);
   }
 
-  // 4. Clamp: +30 dB behaves as +6 dB; -40 dB behaves as -24 dB.
+  // 4. Clamp: +30 dB behaves as +6 dB; -40 dB behaves as -12 dB.
   {
     State a = fresh(), b = fresh();
     float x[] = {0.1f}, y[] = {0.1f};
     process(x, 1, 30, kRate, &a);
     process(y, 1, -40, kRate, &b);
     assert(std::fabs(x[0] - 0.1f * gain6) < 1e-6f);
-    assert(std::fabs(y[0] - 0.1f * nuvio_gain::dbToGain(-24)) < 1e-6f);
-    assert(nuvio_gain::clampDb(-40) == -24 && nuvio_gain::clampDb(-18) == -18);
+    assert(std::fabs(y[0] - 0.1f * nuvio_gain::dbToGain(-12)) < 1e-6f);
+    assert(nuvio_gain::clampDb(-40) == -12 && nuvio_gain::clampDb(30) == 6);
   }
 
-  // 4b. Attenuation is exactly linear, even for loud or above-ceiling input:
-  //     the limiter never engages and never raises the gain back to unity.
-  for (int db = -24; db < 0; ++db) {
+  // 5. Attenuation is exactly linear, even for loud input.
+  for (int db = -12; db < 0; ++db) {
     State s = fresh();
     std::vector<float> block(kBlock);
     for (int i = 0; i < kBlock; ++i) block[i] = 0.99f * std::sin(i * 0.05f);
@@ -85,60 +113,47 @@ int main() {
     assert(std::fabs(s.gain - g) < 1e-6f);
   }
 
-  // 5. Safety limiter: loud centre never exceeds the ceiling after the
-  //    1 ms attack, and never goes below the ORIGINAL sample level.
+  // 6. V1.7, no limiter: a loud boosted channel is exactly linear, also above
+  //    0 dBFS, block after block (the old safety limiter is gone on purpose).
   {
     State s = fresh();
     for (int frame = 0; frame < 20; ++frame) {
       std::vector<float> block(kBlock);
       for (int i = 0; i < kBlock; ++i) block[i] = 0.8f * std::sin((frame * kBlock + i) * 0.03f);
       std::vector<float> original = block;
-      nuvio_gain::Result r = process(block.data(), kBlock, 6, kRate, &s);
-      assert(r == nuvio_gain::kLimited);
-      for (int i = 0; i < kBlock; ++i) {
-        assert(std::fabs(block[i]) <= std::fmax(nuvio_gain::kCeiling, std::fabs(original[i])) + 1e-6f);
-        assert(std::fabs(block[i]) + 1e-6f >= std::fabs(original[i]));  // boost only taken back
-        assert(block[i] * original[i] >= 0.0f);                          // polarity preserved
-      }
+      assert(process(block.data(), kBlock, 6, kRate, &s) == nuvio_gain::kApplied);
+      for (int i = 0; i < kBlock; ++i) assert(std::fabs(block[i] - original[i] * gain6) < 1e-5f);
     }
+    std::vector<float> burst(kBlock, 0.9f);
+    process(burst.data(), kBlock, 6, kRate, &s);
+    assert(maxAbs(burst) > 1.7f);  // 0.9 * 2 = 1.8: passed on, not limited
   }
 
-  // 6. A source already above the ceiling is passed through, never attenuated.
+  // 7. A raised gain still ramps in (bounded rate) instead of jumping.
   {
     State s = fresh();
-    std::vector<float> block(kBlock, 0.99f);
-    process(block.data(), kBlock, 6, kRate, &s);
-    for (float v : block) assert(std::fabs(v - 0.99f) < 1e-6f);
-  }
-
-  // 7. Release: after a loud passage the boost comes back gradually, not at once.
-  {
-    State s = fresh();
-    std::vector<float> loud(kBlock, 0.7f);
-    process(loud.data(), kBlock, 6, kRate, &s);
-    const float limitedGain = s.gain;
-    assert(limitedGain < gain6);
-    std::vector<float> quiet(kBlock, 0.05f);
-    process(quiet.data(), kBlock, 6, kRate, &s);
-    assert(s.gain > limitedGain && s.gain < gain6);  // rising, rate-bounded
+    std::vector<float> warm(kBlock, 0.1f);
+    process(warm.data(), kBlock, 0, kRate, &s);
+    std::vector<float> next(kBlock, 0.1f);
+    process(next.data(), kBlock, 6, kRate, &s);
+    assert(s.gain > 1.0f && s.gain < gain6);
     for (int i = 0; i < 100; ++i) {
-      std::vector<float> q(kBlock, 0.05f);
+      std::vector<float> q(kBlock, 0.1f);
       process(q.data(), kBlock, 6, kRate, &s);
     }
-    assert(std::fabs(s.gain - gain6) < 1e-5f);       // fully recovered
+    assert(std::fabs(s.gain - gain6) < 1e-5f);
   }
 
-  // 8. Live changes 0 -> 4 -> 6 -> 0 ramp smoothly: no sample-to-sample jump
-  //    beyond what the signal itself does, and each setting is eventually exact.
+  // 8. Live changes ramp smoothly: no sample-to-sample jump beyond what the
+  //    signal itself does, and each setting is eventually exact.
   {
     State s = fresh();
-    const int settings[] = {0, 4, 6, 0, 6, -12, 3, -6, -18, 0};
+    const int settings[] = {0, 4, 6, 0, 6, -12, 3, -6, 0};
     for (int db : settings) {
       float previousGain = s.initialized ? s.gain : 1.0f;
       for (int frame = 0; frame < 60; ++frame) {
         std::vector<float> dc(kBlock, 0.2f);
         process(dc.data(), kBlock, db, kRate, &s);
-        // DC input: output equals the gain curve times 0.2; check continuity.
         float last = previousGain * 0.2f;
         for (float v : dc) {
           assert(std::fabs(v - last) < 0.2f * 0.01f);  // < 1% step per sample
@@ -169,19 +184,6 @@ int main() {
     assert(std::fabs(x[0] - 0.1f * gain4) < 1e-6f);
   }
 
-  // 11. Peak of a loud block stays under the ceiling once attack is done.
-  {
-    State s = fresh();
-    std::vector<float> warm(kBlock, 0.1f);
-    process(warm.data(), kBlock, 6, kRate, &s);
-    std::vector<float> burst(kBlock);
-    for (int i = 0; i < kBlock; ++i) burst[i] = (i % 2 ? -0.9f : 0.9f);
-    process(burst.data(), kBlock, 6, kRate, &s);
-    std::vector<float> tail(burst.begin() + nuvio_gain::kAttackSamples, burst.end());
-    assert(maxAbs(tail) <= nuvio_gain::kCeiling + 1e-6f);
-    assert(maxAbs(burst) <= nuvio_gain::kCeiling + 1e-6f);  // attack window capped too
-  }
-
   // 12. Test tone: finite, bounded, faded in, deterministic, about -30 dBFS RMS.
   {
     nuvio_tone::State a = {}, b = {};
@@ -210,7 +212,50 @@ int main() {
     nuvio_tone::fillPink(nullptr, 4, kRate, &a);  // no crash
   }
 
-  std::cout << "PASS: linear below ceiling; attenuation; bypass; clamps; safety limiter; release; "
-               "smooth live changes; non-finite; reset; test tone\n";
+  // 13. Bass manager off: bit-exact bypass.
+  {
+    Planes p = runBass(0, 0, 30.0, 0.5, 30.0, 0.5);
+    assert(std::fabs(maxAbs(p.fc) - 0.5f) < 1e-3f && std::fabs(maxAbs(p.lfe) - 0.5f) < 1e-3f);
+    assert(nuvio_bass::clampCrossover(90) == 0 && nuvio_bass::clampCrossover(100) == 100);
+    assert(nuvio_bass::clampBoost(20) == 9 && nuvio_bass::clampBoost(-3) == 0);
+  }
+  // 14. Redirect at 100 Hz: a 30 Hz centre tone leaves the centre and arrives
+  //     in the LFE at -10 dB (the decoder plays LFE +10 dB): same loudness.
+  {
+    Planes p = runBass(100, 0, 30.0, 0.5, 30.0, 0.0);
+    assert(toDb(maxAbs(p.fc) / 0.5) < -25.0);
+    const double lfeDb = toDb(maxAbs(p.lfe) / (0.5 * nuvio_bass::kLfeRedirectGain));
+    assert(lfeDb > -0.5 && lfeDb < 0.5);
+    assert(maxAbs(p.fl) == 0.0f && maxAbs(p.sr) == 0.0f);
+  }
+  // 15. Redirect leaves the mid range alone: 1 kHz stays in the centre, LFE silent.
+  {
+    Planes p = runBass(100, 0, 1000.0, 0.5, 30.0, 0.0);
+    assert(std::fabs(toDb(maxAbs(p.fc) / 0.5)) < 0.1);
+    assert(toDb(maxAbs(p.lfe)) < -60.0);
+  }
+  // 16. At the crossover the two LR4 halves are -6 dB each (they sum flat).
+  {
+    Planes p = runBass(100, 0, 100.0, 0.5, 30.0, 0.0);
+    assert(std::fabs(toDb(maxAbs(p.fc) / 0.5) + 6.0) < 0.6);
+    assert(std::fabs(toDb(maxAbs(p.lfe) / (0.5 * nuvio_bass::kLfeRedirectGain)) + 6.0) < 0.6);
+  }
+  // 17. Sub-bass boost +6: the sonar band (25-32 Hz) gains ~4-6 dB, 120 Hz
+  //     barely moves, infrasound (8 Hz) is not boosted.
+  {
+    const double at25 = toDb(maxAbs(runBass(0, 6, 1000.0, 0.0, 25.0, 0.25).lfe) / 0.25);
+    const double at32 = toDb(maxAbs(runBass(0, 6, 1000.0, 0.0, 32.0, 0.25).lfe) / 0.25);
+    const double at120 = toDb(maxAbs(runBass(0, 6, 1000.0, 0.0, 120.0, 0.25).lfe) / 0.25);
+    const double at8 = toDb(maxAbs(runBass(0, 6, 1000.0, 0.0, 8.0, 0.25).lfe) / 0.25);
+    assert(at25 > 3.5 && at25 < 6.5);
+    assert(at32 > 3.5 && at32 < 6.5);
+    assert(at120 < 1.5);
+    assert(at8 < 0.0);
+    std::cout << "bass boost +6: 8 Hz " << at8 << " dB, 25 Hz " << at25 << " dB, 32 Hz " << at32
+              << " dB, 120 Hz " << at120 << " dB\n";
+  }
+
+  std::cout << "PASS: linear gain; attenuation; bypass; clamps; no limiter; ramped rise; "
+               "smooth live changes; non-finite; reset; test tone; bass manager\n";
   return 0;
 }

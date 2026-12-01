@@ -62,6 +62,9 @@ import java.util.List;
   private volatile int testToneChannel = -1;
   /** Whether stereo input is upmixed to 5.1 (AC-3 transcode only). */
   private volatile boolean stereoUpmix;
+  /** V1.7 subwoofer management: redirect crossover (0 = off) and sub-bass boost in dB. */
+  private volatile int bassCrossoverHz;
+  private volatile int subBoostDb;
   private volatile boolean downmixNormalizationEnabled;
   private int outputBufferSize;
 
@@ -164,7 +167,9 @@ import java.util.List;
             downmixNormalizationEnabled,
             channelGainsDb,
             outputEncoding == C.ENCODING_AC3 ? testToneChannel : -1,
-            outputEncoding == C.ENCODING_AC3 && stereoUpmix);
+            outputEncoding == C.ENCODING_AC3 && stereoUpmix,
+            outputEncoding == C.ENCODING_AC3 ? bassCrossoverHz : 0,
+            outputEncoding == C.ENCODING_AC3 ? subBoostDb : 0);
     if (result == AUDIO_DECODER_ERROR_OTHER) {
       return new FfmpegDecoderException("Error decoding (see logcat).");
     } else if (result == AUDIO_DECODER_ERROR_INVALID_DATA) {
@@ -237,8 +242,8 @@ import java.util.List;
 
   /** Number of mixer channels (FL, FR, FC, LFE, SL, SR); shared with the JNI layer. */
   public static final int MIXER_CHANNELS = 6;
-  /** Native floor; the UI offers -12, "preserve dynamics" shifts the mix down to -24. */
-  public static final int MIXER_MIN_DB = -24;
+
+  public static final int MIXER_MIN_DB = -12;
   public static final int MIXER_MAX_DB = 6;
 
   /**
@@ -258,6 +263,16 @@ import java.util.List;
   /** Plays the test tone on mixer channel 0..5 (FL, FR, FC, LFE, SL, SR); -1 stops it. */
   public void setTestToneChannel(int channel) {
     testToneChannel = channel >= 0 && channel < MIXER_CHANNELS ? channel : -1;
+  }
+
+  /**
+   * Subwoofer management on the AC-3 transcode: bass below {@code crossoverHz} (80, 100 or
+   * 120; anything else = off) moves from the five main speakers to the LFE, and the LFE
+   * gets a {@code boostDb} (0..9) sub-bass shelf. Applied live; validated natively.
+   */
+  public void setBassManagement(int crossoverHz, int boostDb) {
+    bassCrossoverHz = crossoverHz;
+    subBoostDb = boostDb;
   }
 
   /** Enables the stereo to 5.1 upmix for this decoder (AC-3 transcode only). */
@@ -409,7 +424,9 @@ import java.util.List;
       boolean downmixNormalizationEnabled,
       int[] channelGainsDb,
       int testToneChannel,
-      boolean stereoUpmix);
+      boolean stereoUpmix,
+      int bassCrossoverHz,
+      int subBoostDb);
 
   private native int ffmpegGetChannelCount(long context);
 

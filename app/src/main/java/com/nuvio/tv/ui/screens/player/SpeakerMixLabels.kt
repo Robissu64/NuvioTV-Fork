@@ -49,3 +49,15 @@ internal fun speakerMixStatus(context: Context, mix: SpeakerMix): String {
         mix.summary { speakerShortLabel(context, it) }
     }
 }
+
+@androidx.compose.runtime.Composable
+internal fun subwooferRedirectLabel(settings: com.nuvio.tv.core.player.SubwooferSettings, offLabel: String): String {
+    val hz = settings.clamped().redirectHz
+    return if (hz == 0) offLabel else androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.audio_sub_redirect_value, hz)
+}
+
+@androidx.compose.runtime.Composable
+internal fun subwooferBoostLabel(settings: com.nuvio.tv.core.player.SubwooferSettings, offLabel: String): String {
+    val db = settings.clamped().boostDb
+    return if (db == 0) offLabel else androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.audio_sub_boost_value, db)
+}

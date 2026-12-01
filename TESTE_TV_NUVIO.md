@@ -1,5 +1,11 @@
 # Teste experimental — Nuvio V1.3
 
+## V1.7 (1369) — subwoofer e sem limitador
+
+- Mixer: "Graves para o subwoofer" (Desligado → 80 → 100 → 120 Hz) e "Reforço de sub-grave" (Desligado → +3 → +6 → +9 dB). Testar Whalefall 73:15-73:50 com Desligado/Desligado e depois 100 Hz + 6 dB; comparar o sonar.
+- Conferir que vozes e música continuam normais nas caixas (só o grave abaixo do corte vai para o sub).
+- "Preservar dinâmica" não existe mais; caixas reforçadas não são mais limitadas (picos muito altos podem distorcer).
+
 ## V1.6.3 (1368) — upmix sem aceleração
 
 - Mesmo teste da 1367: vozes no tom normal, sincronia mantida, inclusive após avançar/voltar.

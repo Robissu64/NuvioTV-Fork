@@ -1,5 +1,13 @@
 # Handoff Nuvio — 04/10/2026
 
+## V1.7 (1369) — sem limitador, gerenciamento do subwoofer, 30/11/2026 (Claude Code)
+
+- Pedido do usuário: remover "Preservar dinâmica" (removido do modelo, DataStore, mixer, Configurações e strings) e desligar o limitador de pico, aceitando possível distorção. `channel_gain.h` agora é ganho linear com rampa (subida limitada a 10 dB/s, descida no bloco), NaN/inf silenciados; piso volta a -12 dB. Log do mixer: `CENTER_TEST_V1_7: mixer ... no limiter`.
+- Análise de Whalefall 73:15-73:50 (E-AC-3 5.1 640k, `C:\Filmes\Whalefall.mkv`): sonar em 20-40 Hz (picos 25-32 Hz); FL/FR/FC carregam esse grave com nível igual ou maior que o LFE (LFE toca +10 dB) e as caixas da soundbar não reproduzem 30 Hz.
+- `bass_manager.h`: (1) desvio de graves 80/100/120 Hz: LR4 passa-altas nas 5 caixas e o mesmo LR4 passa-baixas somado ao LFE a -10 dB; (2) reforço de sub-grave 0/+3/+6/+9 dB: low-shelf 50 Hz no LFE + passa-altas 16 Hz enquanto ligado. Antes do mixer (o ganho do Subwoofer escala o grave desviado); pulado durante o tom de teste. Configuração por chamada de decode (JNI `bassCrossoverHz`, `subBoostDb`), ao vivo. Log `CENTER_TEST_V1_7: subwoofer redirect N Hz, sub-bass boost +N dB`.
+- Medido offline na cena com o mesmo código: sonar no LFE +2,8 dB (desvio 100 Hz), +7,4 dB (100 Hz + 6), +9,8 dB (120 Hz + 9); 20-40 Hz das caixas cai ~30 dB. Pico do LFE ~-4 dBFS no app (dialnorm -27 aplicado).
+- Configurações: `subwoofer_redirect_hz`, `sub_bass_boost_db`; mixer e Configurações → Áudio com "Graves para o subwoofer" e "Reforço de sub-grave".
+
 ## V1.6.3 (1368) — upmix sem aceleração, 27/11/2026 (Claude Code)
 
 - Teste da 1367: sincronia corrigida (log `AC3 buffer with 2 syncframes counted as 2`, descontinuidades de buffer vazio ignoradas; Preservar dinâmica confirmado: C+5 → C 0, demais −5), mas áudio ainda acelerado e `UnexpectedDiscontinuityException` a cada ~2,3 s (+204 ms = deriva de 9%).

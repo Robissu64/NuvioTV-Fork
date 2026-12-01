@@ -40,24 +40,18 @@ class SpeakerMixTest {
         assertEquals("CENTER +4 dB · LFE -6 dB", text)
         assertEquals("", SpeakerMix().summary { it.name })
     }
-    @Test fun outputGainsWithoutPreserveAreTheMix() {
-        val mix = SpeakerMix(center = 4, lfe = -6)
-        assertArrayEquals(mix.toArray(), mix.outputGains(preserveDynamics = false))
+    @Test fun subwooferDefaultsOffAndCycles() {
+        val off = SubwooferSettings()
+        assertFalse(off.isActive)
+        assertEquals(listOf(80, 100, 120, 0), generateSequence(off) { it.nextRedirect() }.drop(1).take(4).map { it.redirectHz }.toList())
+        assertEquals(listOf(3, 6, 9, 0), generateSequence(off) { it.nextBoost() }.drop(1).take(4).map { it.boostDb }.toList())
+        assertTrue(SubwooferSettings(redirectHz = 100).isActive)
+        assertTrue(SubwooferSettings(boostDb = 6).isActive)
     }
-    @Test fun preserveDynamicsShiftsByLargestBoost() {
-        val mix = SpeakerMix(frontLeft = -5, frontRight = -5, center = 6, lfe = 4)
-        assertEquals(6, mix.maxBoostDb)
-        assertArrayEquals(intArrayOf(-11, -11, 0, -2, -6, -6), mix.outputGains(preserveDynamics = true))
-    }
-    @Test fun preserveDynamicsKeepsCutOnlyMixesUnchanged() {
-        val night = SpeakerMix(lfe = -8, surroundLeft = -4)
-        assertEquals(0, night.maxBoostDb)
-        assertArrayEquals(night.toArray(), night.outputGains(preserveDynamics = true))
-    }
-    @Test fun preserveDynamicsNeverGoesBelowNativeFloor() {
-        val mix = SpeakerMix(frontLeft = -12, center = 6)
-        val out = mix.outputGains(preserveDynamics = true)
-        assertEquals(-18, out[0])
-        assertTrue(out.all { it >= SpeakerMix.OUTPUT_MIN_DB && it <= 0 })
+    @Test fun subwooferClampsToSupportedChoices() {
+        assertEquals(SubwooferSettings(0, 9), SubwooferSettings(90, 20).clamped())
+        assertEquals(SubwooferSettings(120, 3), SubwooferSettings(120, 4).clamped())
+        assertEquals(SubwooferSettings(0, 0), SubwooferSettings(-5, -5).clamped())
+        assertFalse(SubwooferSettings(90, 2).isActive)
     }
 }

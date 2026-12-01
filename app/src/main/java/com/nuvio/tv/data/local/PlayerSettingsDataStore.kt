@@ -244,10 +244,10 @@ data class PlayerSettings(
     val tunnelingEnabled: Boolean = false,
     /** 5.1 mixer: per-speaker gains for the AC-3 transcode path (-12 to +6 dB each). */
     val speakerMix: SpeakerMix = SpeakerMix(),
-    /** V1.6: shift the mix down so no speaker is boosted (limiter never engages). */
-    val speakerMixPreserveDynamics: Boolean = false,
     /** V1.6: upmix stereo sources to 5.1 on the AC-3 route. */
     val stereoUpmixEnabled: Boolean = false,
+    /** V1.7: subwoofer management (bass redirect crossover, sub-bass boost). */
+    val subwoofer: com.nuvio.tv.core.player.SubwooferSettings = com.nuvio.tv.core.player.SubwooferSettings(),
     // Retained as the storage flag used by the V1.1 migration and AC-3 routing.
     val forceOpticalPassthrough: Boolean = false,
     // Per-format passthrough overrides. True (the default) delegates to the
@@ -599,8 +599,9 @@ class PlayerSettingsDataStore @Inject constructor(
     private val speakerMixLfeKey = intPreferencesKey("speaker_mix_lfe_db")
     private val speakerMixSurroundLeftKey = intPreferencesKey("speaker_mix_surround_left_db")
     private val speakerMixSurroundRightKey = intPreferencesKey("speaker_mix_surround_right_db")
-    private val speakerMixPreserveDynamicsKey = booleanPreferencesKey("speaker_mix_preserve_dynamics")
     private val stereoUpmixEnabledKey = booleanPreferencesKey("stereo_upmix_enabled")
+    private val subwooferRedirectHzKey = intPreferencesKey("subwoofer_redirect_hz")
+    private val subBassBoostDbKey = intPreferencesKey("sub_bass_boost_db")
 
     private fun speakerMixKey(channel: SpeakerChannel) = when (channel) {
         SpeakerChannel.FRONT_LEFT -> speakerMixFrontLeftKey
@@ -1005,8 +1006,11 @@ class PlayerSettingsDataStore @Inject constructor(
                         ?: !(prefs[downmixNormalizationEnabledLegacyKey] ?: false),
                 tunnelingEnabled = prefs[tunnelingEnabledKey] ?: false,
                 speakerMix = readSpeakerMix(prefs),
-                speakerMixPreserveDynamics = prefs[speakerMixPreserveDynamicsKey] ?: false,
                 stereoUpmixEnabled = prefs[stereoUpmixEnabledKey] ?: false,
+                subwoofer = com.nuvio.tv.core.player.SubwooferSettings(
+                    redirectHz = prefs[subwooferRedirectHzKey] ?: 0,
+                    boostDb = prefs[subBassBoostDbKey] ?: 0
+                ).clamped(),
                 forceOpticalPassthrough = prefs[forceOpticalPassthroughKey] ?: false,
                 allowAc3Passthrough = prefs[allowAc3PassthroughKey] ?: true,
                 allowEac3Passthrough = prefs[allowEac3PassthroughKey] ?: true,
@@ -1286,12 +1290,16 @@ class PlayerSettingsDataStore @Inject constructor(
         store().edit { prefs -> writeSpeakerMix(prefs, readSpeakerMix(prefs).with(channel, db)) }
     }
 
-    suspend fun setSpeakerMixPreserveDynamics(enabled: Boolean) {
-        store().edit { prefs -> prefs[speakerMixPreserveDynamicsKey] = enabled }
-    }
-
     suspend fun setStereoUpmixEnabled(enabled: Boolean) {
         store().edit { prefs -> prefs[stereoUpmixEnabledKey] = enabled }
+    }
+
+    suspend fun setSubwooferSettings(settings: com.nuvio.tv.core.player.SubwooferSettings) {
+        val clamped = settings.clamped()
+        store().edit { prefs ->
+            prefs[subwooferRedirectHzKey] = clamped.redirectHz
+            prefs[subBassBoostDbKey] = clamped.boostDb
+        }
     }
 
     suspend fun setAllowAc3Passthrough(allowed: Boolean) {

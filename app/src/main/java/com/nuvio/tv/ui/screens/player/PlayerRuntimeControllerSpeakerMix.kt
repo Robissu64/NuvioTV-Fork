@@ -21,20 +21,21 @@ internal fun PlayerRuntimeController.applySpeakerMixSettings(settings: PlayerSet
     val eligible = isSpeakerMixRouteEligible(settings)
     val retained = centerGainAc3StreamUrl == currentStreamUrl
     val mix = settings.speakerMix
-    val wantsRoute = SpeakerMixPolicy.wantsRoute(mix, settings.stereoUpmixEnabled)
+    val wantsRoute = SpeakerMixPolicy.wantsRoute(mix, settings.stereoUpmixEnabled, settings.subwoofer.isActive)
     val forceAc3 = SpeakerMixPolicy.forceAc3(wantsRoute, retained, eligible)
     _uiState.update {
         it.copy(
             speakerMix = mix,
             isSpeakerMixAvailable = eligible,
-            speakerMixPreserveDynamics = settings.speakerMixPreserveDynamics,
             stereoUpmixEnabled = settings.stereoUpmixEnabled,
+            subwoofer = settings.subwoofer,
             speakerTestNeedsRoute = it.speakerTestNeedsRoute && !wantsRoute
         )
     }
     if (!eligible && _uiState.value.speakerTestChannel != null) setSpeakerTestChannel(null)
-    ffmpegAudioRenderer?.setChannelGainsDb(mix.outputGains(settings.speakerMixPreserveDynamics))
+    ffmpegAudioRenderer?.setChannelGainsDb(mix.clamped().toArray())
     ffmpegAudioRenderer?.setStereoUpmix(settings.stereoUpmixEnabled)
+    ffmpegAudioRenderer?.setBassManagement(settings.subwoofer.redirectHz, settings.subwoofer.boostDb)
     ffmpegAudioRenderer?.setForceOpticalPassthrough(forceAc3)
     val previousUpmix = lastAppliedStereoUpmix
     lastAppliedStereoUpmix = settings.stereoUpmixEnabled
@@ -54,7 +55,8 @@ internal fun PlayerRuntimeController.applySpeakerMixSettings(settings: PlayerSet
         if (currentStreamUrl != stream || _exoPlayer == null || centerGainRebuildInFlight) return@launch
         val latest = currentPlayerSettingsForReport
         if (!isSpeakerMixRouteEligible(latest)) return@launch
-        if (!upmixRebuild && !SpeakerMixPolicy.wantsRoute(latest.speakerMix, latest.stereoUpmixEnabled)) {
+        if (!upmixRebuild && !SpeakerMixPolicy.wantsRoute(
+                latest.speakerMix, latest.stereoUpmixEnabled, latest.subwoofer.isActive)) {
             return@launch
         }
         val livePlayer = _exoPlayer ?: return@launch
@@ -68,7 +70,7 @@ internal fun PlayerRuntimeController.applySpeakerMixSettings(settings: PlayerSet
         _uiState.update { it.copy(pendingSeekPosition = position) }
         Log.i(PlayerRuntimeController.TAG,
             "CENTER_GAIN_ROUTE: rebuild AC3 mix=${latest.speakerMix.toArray().joinToString()} " +
-                "upmix=${latest.stereoUpmixEnabled} preserve=${latest.speakerMixPreserveDynamics} " +
+                "upmix=${latest.stereoUpmixEnabled} sub=${latest.subwoofer} " +
                 "position=$position paused=$paused")
         initializePlayer(stream, currentHeaders, startPaused = paused, preserveCenterGainPlayback = true)
     }

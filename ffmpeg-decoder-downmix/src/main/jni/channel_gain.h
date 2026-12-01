@@ -5,25 +5,16 @@
 #include <cmath>
 
 namespace nuvio_gain {
-// V1.5: per-speaker gain for the 5.1 mixer (-12 to +6 dB per channel).
-// Each channel plane is processed independently with
-//  - smooth gain changes: a new setting ramps in instead of stepping, so
-//    remote-control clicks do not produce zipper noise or clicks;
-//  - a zero-latency safety limiter that only ever takes back the boost this
-//    code added, and only when the boosted plane would exceed kCeiling.
-//    Below that level the gain is exactly linear. It never attenuates below
-//    the requested gain, never touches other channels and adds no delay, so
-//    every speaker stays in sync with the rest of the mix.
-// Attenuation (negative dB) is plain linear gain: it cannot overload.
-// Without the limiter, boosted overs went straight into the AC-3 encoder,
-// which does not clip in the time domain and turns them into distortion.
+// Per-speaker gain for the 5.1 mixer (-12 to +6 dB per channel).
+// V1.7: plain linear gain, by the user's choice: the V1.4-V1.6 safety limiter
+// is gone, so a boosted channel is never held back on peaks. Overs above
+// 0 dBFS go into the AC-3 encoder as they are (they may distort; the user
+// accepts that for full dynamics on the Sony HT-S700RF).
+// What stays: gain changes ramp in (no zipper noise on remote-control
+// clicks) and non-finite samples are silenced.
 
-constexpr float kCeiling = 0.944f;            // about -0.5 dBFS
-constexpr float kReleaseDbPerSecond = 10.0f;  // gain recovery / ramp-up speed
-constexpr int kAttackSamples = 48;            // 1 ms at 48 kHz
-// The UI offers -12..+6 dB; "Preserve dynamics" (V1.6) shifts the whole mix
-// down by its largest boost, so the native floor goes to -24 dB.
-constexpr int kMinDb = -24;
+constexpr float kRiseDbPerSecond = 10.0f;  // ramp-up speed when the gain rises
+constexpr int kMinDb = -12;
 constexpr int kMaxDb = 6;
 
 // Mixer channel order shared with Java (FfmpegAudioDecoder) and Kotlin
@@ -37,7 +28,7 @@ struct State {
   bool initialized;
 };
 
-enum Result { kBypassed = 0, kApplied = 1, kLimited = 2 };
+enum Result { kBypassed = 0, kApplied = 1 };
 
 inline int clampDb(int db) {
   return db < kMinDb ? kMinDb : (db > kMaxDb ? kMaxDb : db);
@@ -70,51 +61,21 @@ inline Result process(float* plane, int samples, int db, int sampleRate,
     return kBypassed;
   }
 
-  float peak = 0.0f;
-  for (int i = 0; i < samples; ++i) {
-    const float magnitude = std::fabs(plane[i]);
-    if (std::isfinite(magnitude) && magnitude > peak) peak = magnitude;
-  }
-
-  // Largest gain that keeps this block under the ceiling, but never below
-  // unity: the limiter only takes back boost, it never adds attenuation.
-  const bool peakLimited = desired > 1.0f && peak * desired > kCeiling;
-  float limit = desired;
-  if (peakLimited) {
-    limit = kCeiling / peak;
-    if (limit < 1.0f) limit = 1.0f;
-  }
-
-  float end = limit;
+  float end = desired;
   if (end > start) {
-    // Rising (release after a peak, or the user raised the gain): bounded rate.
+    // Rising: bounded rate so a jump to +6 dB never pops.
     const float seconds = static_cast<float>(samples) / static_cast<float>(sampleRate);
-    const float maxRise = std::pow(10.0f, kReleaseDbPerSecond * seconds / 20.0f);
+    const float maxRise = std::pow(10.0f, kRiseDbPerSecond * seconds / 20.0f);
     if (end > start * maxRise) end = start * maxRise;
   }
-  // Peak attack is fast; a user lowering the gain ramps over the whole block.
-  int rampLength = (end < start && peakLimited) ? kAttackSamples : samples;
-  if (rampLength > samples) rampLength = samples;
-
+  // Falling (or the bounded rise) ramps over the whole block.
   for (int i = 0; i < samples; ++i) {
-    const float gain = i < rampLength
-        ? start + (end - start) * static_cast<float>(i + 1) / static_cast<float>(rampLength)
-        : end;
-    const float input = plane[i];
-    float output = input * gain;
-    if (!std::isfinite(output)) {
-      output = 0.0f;
-    } else if (gain > 1.0f) {
-      // Only reachable inside the 1 ms attack ramp: cap the added boost,
-      // never the original sample.
-      float cap = std::fabs(input);
-      if (cap < kCeiling) cap = kCeiling;
-      if (std::fabs(output) > cap) output = std::copysign(cap, output);
-    }
-    plane[i] = output;
+    const float gain = start + (end - start) * static_cast<float>(i + 1) / static_cast<float>(samples);
+    const float output = plane[i] * gain;
+    plane[i] = std::isfinite(output) ? output : 0.0f;
   }
   state->gain = end;
-  return peakLimited ? kLimited : kApplied;
+  return kApplied;
 }
 }  // namespace nuvio_gain
 #endif

@@ -7,8 +7,8 @@ package com.nuvio.tv.core.player
  * interrupt playback again.
  */
 object SpeakerMixPolicy {
-    fun wantsRoute(mix: SpeakerMix, stereoUpmix: Boolean): Boolean =
-        !mix.clamped().isNeutral || stereoUpmix
+    fun wantsRoute(mix: SpeakerMix, stereoUpmix: Boolean, subwooferActive: Boolean = false): Boolean =
+        !mix.clamped().isNeutral || stereoUpmix || subwooferActive
 
     fun needsRouteRebuild(wantsRoute: Boolean, routeBuiltForMix: Boolean, eligible: Boolean): Boolean =
         eligible && wantsRoute && !routeBuiltForMix

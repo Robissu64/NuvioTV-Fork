@@ -84,13 +84,13 @@ internal fun AudioSelectionOverlay(
     isSpeakerMixAvailable: Boolean,
     onSpeakerGainChange: (SpeakerChannel, Int) -> Unit,
     onSpeakerPresetApply: (SpeakerMixPreset) -> Unit,
-    speakerMixPreserveDynamics: Boolean,
     stereoUpmixEnabled: Boolean,
     speakerTestChannel: SpeakerChannel?,
     speakerTestNeedsRoute: Boolean,
     onSpeakerTestToggle: (SpeakerChannel?) -> Unit,
-    onPreserveDynamicsChange: (Boolean) -> Unit,
     onStereoUpmixChange: (Boolean) -> Unit,
+    subwoofer: com.nuvio.tv.core.player.SubwooferSettings,
+    onSubwooferChange: (com.nuvio.tv.core.player.SubwooferSettings) -> Unit,
     persistAmplification: Boolean,
     onTrackSelected: (Int) -> Unit,
     onAudioDelayChange: (Int) -> Unit,
@@ -240,7 +240,6 @@ internal fun AudioSelectionOverlay(
             if (panelMode == AudioPanelMode.Mixer) {
                 SpeakerMixerContent(
                     mix = speakerMix,
-                    preserveDynamics = speakerMixPreserveDynamics,
                     stereoUpmix = stereoUpmixEnabled,
                     testChannel = speakerTestChannel,
                     testNeedsRoute = speakerTestNeedsRoute,
@@ -248,8 +247,9 @@ internal fun AudioSelectionOverlay(
                     onGainChange = onSpeakerGainChange,
                     onPresetApply = onSpeakerPresetApply,
                     onTestToggle = onSpeakerTestToggle,
-                    onPreserveDynamicsChange = onPreserveDynamicsChange,
-                    onStereoUpmixChange = onStereoUpmixChange
+                    onStereoUpmixChange = onStereoUpmixChange,
+                    subwoofer = subwoofer,
+                    onSubwooferChange = onSubwooferChange
                 )
             } else if (editorOpen) {
                 AudioControlsContent(
@@ -747,7 +747,6 @@ private enum class AudioPanelMode { Tracks, Adjustments, Mixer }
 @Composable
 private fun SpeakerMixerContent(
     mix: SpeakerMix,
-    preserveDynamics: Boolean,
     stereoUpmix: Boolean,
     testChannel: SpeakerChannel?,
     testNeedsRoute: Boolean,
@@ -755,8 +754,9 @@ private fun SpeakerMixerContent(
     onGainChange: (SpeakerChannel, Int) -> Unit,
     onPresetApply: (SpeakerMixPreset) -> Unit,
     onTestToggle: (SpeakerChannel?) -> Unit,
-    onPreserveDynamicsChange: (Boolean) -> Unit,
-    onStereoUpmixChange: (Boolean) -> Unit
+    onStereoUpmixChange: (Boolean) -> Unit,
+    subwoofer: com.nuvio.tv.core.player.SubwooferSettings,
+    onSubwooferChange: (com.nuvio.tv.core.player.SubwooferSettings) -> Unit
 ) {
     // The test tone never outlives the mixer view (mode change or overlay closed).
     val latestOnTestToggle by rememberUpdatedState(onTestToggle)
@@ -778,12 +778,16 @@ private fun SpeakerMixerContent(
             focusRequester = presetFocusRequester
         )
         PanelActionRow(
-            label = stringResource(R.string.audio_speaker_preserve_dynamics, if (preserveDynamics) onLabel else offLabel),
-            onClick = { onPreserveDynamicsChange(!preserveDynamics) }
-        )
-        PanelActionRow(
             label = stringResource(R.string.audio_stereo_upmix, if (stereoUpmix) onLabel else offLabel),
             onClick = { onStereoUpmixChange(!stereoUpmix) }
+        )
+        PanelActionRow(
+            label = stringResource(R.string.audio_sub_redirect, subwooferRedirectLabel(subwoofer, offLabel)),
+            onClick = { onSubwooferChange(subwoofer.nextRedirect()) }
+        )
+        PanelActionRow(
+            label = stringResource(R.string.audio_sub_boost, subwooferBoostLabel(subwoofer, offLabel)),
+            onClick = { onSubwooferChange(subwoofer.nextBoost()) }
         )
         for (channel in SpeakerChannel.values()) {
             val db = mix[channel]
@@ -838,13 +842,6 @@ private fun SpeakerMixerContent(
                 text = status,
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White
-            )
-        }
-        if (preserveDynamics && mix.clamped().maxBoostDb > 0) {
-            Text(
-                text = stringResource(R.string.audio_speaker_preserve_dynamics_shift, mix.clamped().maxBoostDb),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.85f)
             )
         }
         Text(
