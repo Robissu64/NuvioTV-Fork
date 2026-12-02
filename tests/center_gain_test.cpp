@@ -27,10 +27,11 @@ static State fresh() {
 // return the steady-state peak of each plane (last half second).
 struct Planes { std::vector<float> fl, fr, fc, lfe, sl, sr; };
 
-static Planes runBass(int crossover, int boost, double hzMain, double ampMain, double hzLfe, double ampLfe) {
+static Planes runBass(int crossover, int boost, double hzMain, double ampMain, double hzLfe, double ampLfe,
+                      int harmonics = 0) {
   nuvio_bass::State st;
   std::memset(&st, 0, sizeof(st));
-  nuvio_bass::configure(&st, crossover, boost, kRate);
+  nuvio_bass::configure(&st, crossover, boost, harmonics, kRate);
   const int total = kRate * 3;
   Planes p;
   for (auto* v : {&p.fl, &p.fr, &p.fc, &p.lfe, &p.sl, &p.sr}) v->assign(total, 0.0f);
@@ -218,6 +219,7 @@ int main() {
     assert(std::fabs(maxAbs(p.fc) - 0.5f) < 1e-3f && std::fabs(maxAbs(p.lfe) - 0.5f) < 1e-3f);
     assert(nuvio_bass::clampCrossover(90) == 0 && nuvio_bass::clampCrossover(100) == 100);
     assert(nuvio_bass::clampBoost(20) == 9 && nuvio_bass::clampBoost(-3) == 0);
+    assert(nuvio_bass::clampHarmonics(7) == 3 && nuvio_bass::clampHarmonics(-1) == 0);
   }
   // 14. Redirect at 100 Hz: a 30 Hz centre tone leaves the centre and arrives
   //     in the LFE at -10 dB (the decoder plays LFE +10 dB): same loudness.
@@ -255,7 +257,41 @@ int main() {
               << " dB, 120 Hz " << at120 << " dB\n";
   }
 
+  // 18. Harmonic bass: a 30 Hz sub tone gains 60/90 Hz harmonics in the LFE,
+  //     the fundamental itself is untouched, and higher levels add more.
+  {
+    auto bandPeak = [](const std::vector<float>& v, double lo, double hi) {
+      nuvio_bass::Biquad f[4];
+      std::memset(f, 0, sizeof(f));
+      nuvio_bass::highPass(&f[0], lo, kRate, nuvio_bass::kButterworthQ);
+      nuvio_bass::highPass(&f[1], lo, kRate, nuvio_bass::kButterworthQ);
+      nuvio_bass::lowPass(&f[2], hi, kRate, nuvio_bass::kButterworthQ);
+      nuvio_bass::lowPass(&f[3], hi, kRate, nuvio_bass::kButterworthQ);
+      double peak = 0.0;
+      for (size_t i = 0; i < v.size(); ++i) {
+        double y = v[i];
+        for (auto& bq : f) y = nuvio_bass::run(&bq, y);
+        if (i > v.size() / 4) peak = std::fmax(peak, std::fabs(y));
+      }
+      return peak;
+    };
+    Planes off = runBass(0, 0, 1000.0, 0.0, 30.0, 0.3, 0);
+    Planes soft = runBass(0, 0, 1000.0, 0.0, 30.0, 0.3, 1);
+    Planes strong = runBass(0, 0, 1000.0, 0.0, 30.0, 0.3, 3);
+    const double hOff = bandPeak(off.lfe, 50.0, 110.0);
+    const double hSoft = bandPeak(soft.lfe, 50.0, 110.0);
+    const double hStrong = bandPeak(strong.lfe, 50.0, 110.0);
+    // hOff is only the 30 Hz tone leaking through the measuring band-pass.
+    assert(hSoft > hOff * 1.5);       // harmonics really appear
+    assert(hStrong > hSoft * 1.4);    // and grow with the level
+    assert(std::fabs(bandPeak(strong.lfe, 22.0, 38.0) - bandPeak(off.lfe, 22.0, 38.0)) < 0.02);
+    // No sub-bass, no harmonics: an 80 Hz LFE tone stays as it is.
+    Planes clean = runBass(0, 0, 1000.0, 0.0, 80.0, 0.3, 3);
+    assert(std::fabs(maxAbs(clean.lfe) - 0.3f) < 0.02f);
+    std::cout << "harmonics 50-110 Hz peak: off " << hOff << ", soft " << hSoft << ", strong " << hStrong << "\n";
+  }
+
   std::cout << "PASS: linear gain; attenuation; bypass; clamps; no limiter; ramped rise; "
-               "smooth live changes; non-finite; reset; test tone; bass manager\n";
+               "smooth live changes; non-finite; reset; test tone; bass manager; harmonics\n";
   return 0;
 }

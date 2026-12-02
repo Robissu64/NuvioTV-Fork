@@ -1884,12 +1884,17 @@
     <string name="audio_speaker_short_lfe">LFE</string>
     <string name="audio_speaker_short_surround_left">SL</string>
     <string name="audio_speaker_short_surround_right">SR</string>
-    <string name="audio_sub_redirect">Bass to subwoofer: %1$s</string>
-    <string name="audio_sub_redirect_value">below %1$d Hz</string>
+    <string name="audio_sub_redirect">Bass to sub: %1$s</string>
+    <string name="audio_sub_redirect_value">%1$d Hz</string>
     <string name="audio_sub_redirect_sub">Moves everything below the chosen frequency out of the five speakers and into the subwoofer, like a cinema bass manager. Soundbar speakers cannot play deep bass; films often put it there anyway. Press to cycle: Off, 80, 100, 120 Hz.</string>
     <string name="audio_sub_boost">Sub-bass boost: %1$s</string>
     <string name="audio_sub_boost_value">+%1$d dB</string>
     <string name="audio_sub_boost_sub">Lifts the deepest bass (around 20-50 Hz) on the subwoofer, where a soundbar subwoofer starts to roll off. Infrasound below 16 Hz is filtered out. No peak limiting. Press to cycle: Off, +3, +6, +9 dB.</string>
+    <string name="audio_sub_harmonics">Harmonic bass: %1$s</string>
+    <string name="audio_sub_harmonics_soft">Soft</string>
+    <string name="audio_sub_harmonics_medium">Medium</string>
+    <string name="audio_sub_harmonics_strong">Strong</string>
+    <string name="audio_sub_harmonics_sub">Makes very deep bass (20-45 Hz, below what the soundbar subwoofer plays with force) audible by adding its harmonics at 45-120 Hz on the subwoofer. Only acts when there is deep bass. Press to cycle: Off, Soft, Medium, Strong.</string>
     <string name="audio_speaker_on">On</string>
     <string name="audio_speaker_off">Off</string>
     <string name="audio_stereo_upmix">Expand stereo to 5.1: %1$s</string>
@@ -3548,4 +3553,26 @@
     <string name="subtitle_local_transfer_expired">Transfer expired. Close and reopen to get a new QR.</string>
     <string name="subtitle_local_send">Send subtitle</string>
     <string name="subtitle_local_received">File received. Wait for the subtitle to appear on the TV.</string>
+    <!-- External audio (audio of another source over this video) -->
+    <string name="audio_external_row">Audio from another source: %1$s</string>
+    <string name="audio_external_hint_empty">Plays the audio of another source (for example a dubbed version) over this video. The video stays as it is.</string>
+    <string name="audio_external_pick">Choose the audio source…</string>
+    <string name="audio_external_change">Choose another audio source…</string>
+    <string name="audio_external_remove">Remove the external audio</string>
+    <string name="audio_external_source">Source: %1$s</string>
+    <string name="audio_external_loading">Loading the audio…</string>
+    <string name="audio_external_check_match">Same length as the video: it should line up.</string>
+    <string name="audio_external_check_speed">Different speed (25 vs 23.976 fps): the sound will drift and an offset cannot fix it.</string>
+    <string name="audio_external_check_length">Length differs from the video by %1$s: it may need an offset, or it is another cut.</string>
+    <string name="audio_external_check_unknown">Could not compare the lengths.</string>
+    <string name="audio_external_sync">Sync: %1$s</string>
+    <string name="audio_external_sync_hint">Positive delays the external audio, negative brings it forward. It applies after a short pause.</string>
+    <string name="audio_external_track_tag">Other source</string>
+    <string name="sources_pick_audio_title">Choose the audio source</string>
+    <string name="sources_pick_audio_hint">The video stays as it is; only the audio of the chosen source is used.</string>
+    <string name="sources_audio_only_toggle">Audio only: %1$s</string>
+    <string name="audio_external_error_engine">Audio from another source works with ExoPlayer only.</string>
+    <string name="audio_external_error_no_link">This source has no direct link for the audio.</string>
+    <string name="audio_external_error_same_source">That is the source already playing.</string>
+    <string name="audio_external_error_playback">The audio of the other source failed; back to the audio of the video.</string>
 </resources>

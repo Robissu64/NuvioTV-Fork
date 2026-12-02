@@ -364,6 +364,33 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         return wrapAudioDelay(mediaSource = mediaSource, audioDelayUsProvider = audioDelayUsProvider)
     }
 
+    /**
+     * Source for the audio of another release (see ExternalAudioMediaSource).
+     * Deliberately plain: a direct HTTP data source, no chunk session, no VOD
+     * cache, so none of this factory's per-stream state (which belongs to the
+     * video source) is touched.
+     */
+    fun createExternalAudioSource(
+        context: Context,
+        url: String,
+        headers: Map<String, String>,
+        filename: String?
+    ): MediaSource {
+        val httpDataSourceFactory = PlayerPlaybackNetworking.createDataSourceFactory(context, sanitizeHeaders(headers))
+        val mediaItem = MediaItem.Builder()
+            .setUri(url)
+            .apply { inferMimeType(url, filename)?.let(::setMimeType) }
+            .build()
+        return DefaultMediaSourceFactory(
+            CountingDataSourceFactory(
+                LoggingDataSourceFactory(DefaultDataSource.Factory(context, httpDataSourceFactory), "PMSF-EXT")
+            ),
+            customExtractorsFactory ?: DefaultExtractorsFactory()
+        ).apply {
+            setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+        }.createMediaSource(mediaItem)
+    }
+
     fun shutdown() {
         // nt6: free any chunk buffers retained across seek reopens so native
         // allocations never outlive the player.

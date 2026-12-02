@@ -684,6 +684,16 @@ class PlayerRuntimeController(
     internal val pauseOverlayDelayMs = 5000L
     internal val seekProgressSyncDebounceMs = 700L
     internal val audioDelayUs = AtomicLong(0L)
+    // External audio (audio of another release over this video), see
+    // PlayerRuntimeControllerExternalAudio.kt.
+    internal var externalAudio: ExternalAudioAttachment? = null
+    internal val externalAudioOffsetUs = AtomicLong(0L)
+    @Volatile internal var externalAudioDurationMs: Long = C.TIME_UNSET
+    /** The user wants the external track playing (false after picking the video's own track). */
+    internal var externalAudioSelected: Boolean = false
+    internal var externalAudioInitialPickDone: Boolean = false
+    internal var externalAudioResolveJob: Job? = null
+    internal var externalAudioSeekJob: Job? = null
     internal val subtitleDelayUs = AtomicLong(0L)
     internal var pendingPreviewSeekPosition: Long?
         get() = _uiState.value.pendingPreviewSeekPosition

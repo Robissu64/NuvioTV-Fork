@@ -334,6 +334,20 @@ internal fun LazyListScope.trailerAndAudioSettingsItems(
                     showChevron = false
                 )
             }
+            item(key = "audio_sub_harmonics") {
+                NavigationSettingsItem(
+                    icon = Icons.Default.VolumeUp,
+                    title = stringResource(
+                        R.string.audio_sub_harmonics,
+                        com.nuvio.tv.ui.screens.player.subwooferHarmonicsLabel(subwoofer, stringResource(R.string.audio_speaker_off))
+                    ),
+                    subtitle = stringResource(R.string.audio_sub_harmonics_sub),
+                    onClick = { onSetSubwoofer(subwoofer.nextHarmonics()) },
+                    onFocused = onItemFocused,
+                    enabled = mixerEnabled,
+                    showChevron = false
+                )
+            }
             com.nuvio.tv.core.player.SpeakerChannel.values().forEach { channel ->
                 item(key = "audio_speaker_mixer_${channel.name}") {
                     SliderSettingsItem(

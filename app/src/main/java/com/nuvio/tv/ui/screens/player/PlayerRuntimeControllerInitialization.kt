@@ -1134,7 +1134,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                         deniedTranscodeMimes = deniedTranscodeMimes
                     )
                     renderer?.setStereoUpmix(playerSettings.stereoUpmixEnabled)
-                    renderer?.setBassManagement(playerSettings.subwoofer.redirectHz, playerSettings.subwoofer.boostDb)
+                    renderer?.setBassManagement(
+                        playerSettings.subwoofer.redirectHz, playerSettings.subwoofer.boostDb,
+                        playerSettings.subwoofer.harmonics)
                     renderer?.setTestToneChannel(_uiState.value.speakerTestChannel?.ordinal ?: -1)
                     applyCenterMixLevel(_uiState.value.centerMixLevelDb)
                     updateAudioControlAvailability()
@@ -1382,7 +1384,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         "bufferEngine=${playerSettings.bufferEngineEnabled} parallel=${mediaSourceFactory.useParallelConnections} " +
                         "vodCache=${mediaSourceFactory.vodCacheEnabled} tunneling=${playerSettings.effectiveTunnelingEnabled}"
                 )
-                val initialMediaSource = mediaSourceFactory.createMediaSource(
+                val initialMediaSource = withExternalAudio(mediaSourceFactory.createMediaSource(
                     context = context,
                     url = url,
                     headers = headers,
@@ -1392,7 +1394,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     mimeTypeOverride = currentStreamMimeType,
                     audioDelayUsProvider = audioDelayUs::get,
                     mediaMetadata = buildMediaSessionMetadata()
-                )
+                ))
 
                 if (initialResumePosition > 0L) {
                     setMediaSource(initialMediaSource, initialResumePosition)
@@ -1793,6 +1795,7 @@ internal fun PlayerRuntimeController.initializePlayer(
 
                     override fun onPlayerError(error: PlaybackException) {
                         if (isReleasingPlayer && error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT) return
+                        if (recoverFromExternalAudioError(error)) return
                         cancelFirstFrameWatchdog()
                         val detailedError = error.toDisplayMessage(context)
                         cancelStableProgressReset()
@@ -2497,7 +2500,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                 val latest = currentPlayerSettingsForReport
                 ffmpegAudioRenderer?.setChannelGainsDb(latest.speakerMix.clamped().toArray())
                 ffmpegAudioRenderer?.setStereoUpmix(latest.stereoUpmixEnabled)
-                ffmpegAudioRenderer?.setBassManagement(latest.subwoofer.redirectHz, latest.subwoofer.boostDb)
+                ffmpegAudioRenderer?.setBassManagement(
+                    latest.subwoofer.redirectHz, latest.subwoofer.boostDb, latest.subwoofer.harmonics)
                 ffmpegAudioRenderer?.setForceOpticalPassthrough(
                     isSpeakerMixRouteEligible(latest) && centerGainAc3StreamUrl == currentStreamUrl
                 )

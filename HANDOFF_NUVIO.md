@@ -1,5 +1,23 @@
 # Handoff Nuvio — 04/10/2026
 
+## V1.8 / V1.8.1 (1372 / 1373) — áudio de outra fonte, 01/12/2026 (Claude Code)
+
+- Pedido do usuário: assistir o vídeo de uma fonte (ex.: 4K só em inglês) com o áudio de outra (ex.: 1080p dublado), sem baixar e remuxar por fora. Só ExoPlayer.
+- Como funciona: `MergingMediaSource(vídeo, ExternalAudioMediaSource)`. A fonte externa passa por `FilteringMediaSource(TRACK_TYPE_AUDIO)` e por um período próprio que desloca a linha do tempo dela pelo ajuste de sincronia (amostra t toca em t + ajuste). O ajuste é lido no prepare/seek e fica fixo entre seeks; o controle aplica com um seek no lugar 700 ms após o último aperto. `seekToUs`/`selectTracks` devolvem a posição pedida (exigência do `MergingMediaPeriod`). Deslocar o áudio, e não o vídeo como o `AudioDelayMediaSource`, mantém honesta a posição bufferizada mesmo com vários segundos de ajuste (limite ±60 s).
+- A fonte externa usa um caminho de rede próprio e simples (`createExternalAudioSource`: DefaultDataSource + OkHttp, sem sessão de chunks nem cache VOD), porque o estado por stream do `PlayerMediaSourceFactory` pertence ao vídeo. Log de rede `[PMSF-EXT]`.
+- Faixas: o `MergingMediaPeriod` prefixa os ids dos grupos com o índice do filho; grupos `1:` são `TrackInfo.isExternal` ("Outra fonte" no menu). Na primeira vez escolhe a faixa externa num idioma que o vídeo não tem (arquivo DUAL inglês + português → português); depois respeita a escolha do usuário (`externalAudioSelected`). Limpa a preferência de áudio restaurada e o padrão lossless para não brigarem com a escolha.
+- Todos os pontos que montam a fonte passam por `withExternalAudio` (início/reconstrução do player, recarga de legenda addon), então reconstruções da rota do mixer mantêm o áudio externo. Trocar a fonte do vídeo descarta o áudio externo. Erro de reprodução com áudio externo: descarta, avisa (toast) e volta ao áudio do vídeo.
+- Checagem de duração (`ExternalAudioSync`): ≤1,5 s = mesma versão; razão ~25/23,976 (±0,002) = velocidade diferente (não corrige com ajuste); outro valor = diferença em segundos.
+- Interface: Áudio → "Áudio de outra fonte" (escolher/trocar, sincronia −1/−0,1/+0,1/+1 s, remover, aviso de duração); painel Fontes com "Só o áudio: Ligado/Desligado". Links do TorBox são resolvidos antes de usar.
+- Teste na TV (Percy Jackson S02E02, 4K + `WEB-DL.1080p.x264.DUAL.5.1.mkv`): pronto em ~3 s, faixas `[pt*, en]`, durações iguais (0,045 s de diferença), mixer/harmônicos aplicados na dublagem, sem erros. Usuário não achou problemas. 1373 força a faixa preferida na primeira vez (na 1372 bastava qualquer faixa externa).
+- Pendente (fase 2): lembrar o par vídeo + áudio no "Continuar assistindo"; MPV.
+
+## V1.7.1 / V1.7.2 (1370 / 1371) — rótulo do sub e grave por harmônicos, 01/12/2026 (Claude Code)
+
+- 1370: rótulo do mixer encurtado para "Graves para o sub: %s" (o valor ficava cortado).
+- 1371: "Grave por harmônicos" (Desligado/Suave/Médio/Forte = 0/+3/+6 dB) em `bass_manager.h`: banda 20-45 Hz → envelope (5 ms/120 ms) → Chebyshev T2/T3 (0,8·h2 + 0,4·h3, u limitado a ±1) → passa-altas 30 Hz e passa-faixa 45-120 Hz → somado ao LFE. Escolhido pelo usuário em teste A/B de trechos de Whalefall (trecho 5, só harmônicos Forte). O código nativo reproduz o protótipo com diferença máxima de 1,6e-5. Log `CENTER_TEST_V1_7: subwoofer redirect N Hz, sub-bass boost +N dB, harmonics level N`.
+- Build local no PC (`build-local/nuvio_fast.sh`: build ARM32 → assinatura → instalação na TCL), ~1,5-5 min por rodada em vez dos ~26 min da CI.
+
 ## V1.7 (1369) — sem limitador, gerenciamento do subwoofer, 30/11/2026 (Claude Code)
 
 - Pedido do usuário: remover "Preservar dinâmica" (removido do modelo, DataStore, mixer, Configurações e strings) e desligar o limitador de pico, aceitando possível distorção. `channel_gain.h` agora é ganho linear com rampa (subida limitada a 10 dB/s, descida no bloco), NaN/inf silenciados; piso volta a -12 dB. Log do mixer: `CENTER_TEST_V1_7: mixer ... no limiter`.

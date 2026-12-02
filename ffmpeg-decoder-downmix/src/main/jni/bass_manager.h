@@ -21,11 +21,21 @@ namespace nuvio_bass {
 //    where a soundbar subwoofer starts rolling off. While it is on, a gentle
 //    16 Hz high-pass keeps the boost from spending excursion on infrasound.
 //
+//  - Harmonic bass (V1.7.2): the 20-45 Hz band of the subwoofer feed (a
+//    whale sonar sits at 25-32 Hz, where a soundbar subwoofer barely moves
+//    air) drives an amplitude-linear 2nd/3rd harmonic generator (Chebyshev
+//    T2/T3 on the envelope-normalised band). The harmonics are band-limited to
+//    45-120 Hz, where the subwoofer is strong, and added to the LFE, so the ear
+//    hears the deep fundamental. Nothing is generated without sub-bass content.
+//    Picked by the user in a blind-ish A/B on Whalefall (clip 5 = level 3).
+//
 // No limiter (the user chose full dynamics, see channel_gain.h). Coefficients
 // and state are double: 25 Hz biquads at 48 kHz have poles very close to 1.
 
 constexpr int kRedirectChoicesHz[] = {80, 100, 120};
 constexpr int kMaxBoostDb = 9;
+constexpr int kMaxHarmonicsLevel = 3;  // 0 off, 1 soft, 2 medium, 3 strong
+constexpr double kHarmonicsGainDb[kMaxHarmonicsLevel + 1] = {0.0, 0.0, 3.0, 6.0};
 constexpr double kShelfHz = 50.0;
 constexpr double kSubsonicHz = 16.0;
 constexpr double kLfeRedirectGain = 0.31622776601683794;  // -10 dB
@@ -86,6 +96,9 @@ struct State {
   Biquad mainLow[kMains][2];
   Biquad lfeSubsonic;
   Biquad lfeShelf;
+  int harmonics;  // 0 = off
+  Biquad harmSrcHigh[2], harmSrcLow[2], harmOutHigh[2], harmOutLow[2], harmDc;
+  double harmEnv, harmAttack, harmRelease, harmGain;
 };
 
 inline int clampCrossover(int hz) {
@@ -97,6 +110,21 @@ inline int clampCrossover(int hz) {
 
 inline int clampBoost(int db) { return db < 0 ? 0 : (db > kMaxBoostDb ? kMaxBoostDb : db); }
 
+inline int clampHarmonics(int level) {
+  return level < 0 ? 0 : (level > kMaxHarmonicsLevel ? kMaxHarmonicsLevel : level);
+}
+
+inline void clearHarmonics(State* s) {
+  for (int k = 0; k < 2; ++k) {
+    clearState(&s->harmSrcHigh[k]);
+    clearState(&s->harmSrcLow[k]);
+    clearState(&s->harmOutHigh[k]);
+    clearState(&s->harmOutLow[k]);
+  }
+  clearState(&s->harmDc);
+  s->harmEnv = 0.0;
+}
+
 inline void reset(State* s) {
   if (!s) return;
   for (int m = 0; m < kMains; ++m) {
@@ -107,20 +135,24 @@ inline void reset(State* s) {
   }
   clearState(&s->lfeSubsonic);
   clearState(&s->lfeShelf);
+  clearHarmonics(s);
 }
 
 /** Reconfigures only when a setting or the rate changed; filter memory survives a no-op. */
-inline void configure(State* s, int crossoverHz, int boostDb, int sampleRate) {
+inline void configure(State* s, int crossoverHz, int boostDb, int harmonics, int sampleRate) {
   crossoverHz = clampCrossover(crossoverHz);
   boostDb = clampBoost(boostDb);
+  harmonics = clampHarmonics(harmonics);
   if (sampleRate <= 0) sampleRate = 48000;
   if (s->configured && s->crossoverHz == crossoverHz && s->boostDb == boostDb &&
-      s->sampleRate == sampleRate) {
+      s->harmonics == harmonics && s->sampleRate == sampleRate) {
     return;
   }
   const bool redirectChanged = !s->configured || s->crossoverHz != crossoverHz || s->sampleRate != sampleRate;
+  const bool harmonicsStarted = harmonics > 0 && (!s->configured || s->harmonics == 0 || s->sampleRate != sampleRate);
   s->crossoverHz = crossoverHz;
   s->boostDb = boostDb;
+  s->harmonics = harmonics;
   s->sampleRate = sampleRate;
   s->configured = true;
   const double rate = static_cast<double>(sampleRate);
@@ -138,9 +170,36 @@ inline void configure(State* s, int crossoverHz, int boostDb, int sampleRate) {
   }
   highPass(&s->lfeSubsonic, kSubsonicHz, rate, kButterworthQ);
   lowShelf(&s->lfeShelf, kShelfHz, rate, static_cast<double>(boostDb));
+  for (int k = 0; k < 2; ++k) {
+    highPass(&s->harmSrcHigh[k], 20.0, rate, kButterworthQ);
+    lowPass(&s->harmSrcLow[k], 45.0, rate, kButterworthQ);
+    highPass(&s->harmOutHigh[k], 45.0, rate, kButterworthQ);
+    lowPass(&s->harmOutLow[k], 120.0, rate, kButterworthQ);
+  }
+  highPass(&s->harmDc, 30.0, rate, kButterworthQ);
+  s->harmAttack = 1.0 - std::exp(-1.0 / (0.005 * rate));
+  s->harmRelease = 1.0 - std::exp(-1.0 / (0.120 * rate));
+  s->harmGain = std::pow(10.0, kHarmonicsGainDb[harmonics] / 20.0);
+  if (harmonicsStarted) clearHarmonics(s);
 }
 
-inline bool active(const State* s) { return s->crossoverHz > 0 || s->boostDb > 0; }
+/** Harmonics (45-120 Hz) to add to the subwoofer feed sample `x`. */
+inline double harmonicsFor(State* s, double x) {
+  double band = x;
+  for (int k = 0; k < 2; ++k) band = run(&s->harmSrcLow[k], run(&s->harmSrcHigh[k], band));
+  const double magnitude = std::fabs(band);
+  s->harmEnv += (magnitude > s->harmEnv ? s->harmAttack : s->harmRelease) * (magnitude - s->harmEnv);
+  const double env = s->harmEnv > 1e-4 ? s->harmEnv : 1e-4;  // soft gate near silence
+  double u = band / env;
+  if (u > 1.0) u = 1.0; else if (u < -1.0) u = -1.0;  // envelope lag must not blow up T3
+  const double h2 = (2.0 * u * u - 1.0) * env;
+  const double h3 = (4.0 * u * u * u - 3.0 * u) * env;
+  double h = run(&s->harmDc, 0.8 * h2 + 0.4 * h3);
+  for (int k = 0; k < 2; ++k) h = run(&s->harmOutLow[k], run(&s->harmOutHigh[k], h));
+  return h * s->harmGain;
+}
+
+inline bool active(const State* s) { return s->crossoverHz > 0 || s->boostDb > 0 || s->harmonics > 0; }
 
 /**
  * Processes one block in place. `mains` are the FL, FR, FC, SL, SR planes (any may be
@@ -162,6 +221,9 @@ inline void process(State* s, float* const mains[kMains], float* lfe, int sample
     double sub = static_cast<double>(lfe[i]) + low * kLfeRedirectGain;
     if (s->boostDb > 0) {
       sub = run(&s->lfeShelf, run(&s->lfeSubsonic, sub));
+    }
+    if (s->harmonics > 0) {
+      sub += harmonicsFor(s, sub);
     }
     lfe[i] = std::isfinite(sub) ? static_cast<float>(sub) : 0.0f;
   }

@@ -98,12 +98,16 @@ enum class SpeakerMixPreset(val mix: SpeakerMix) {
  * V1.7 subwoofer management on the AC-3 route (see bass_manager.h).
  * [redirectHz]: bass below it moves from the five main speakers to the subwoofer (0 = off).
  * [boostDb]: sub-bass shelf on the subwoofer channel (0 = off).
+ * [harmonics]: harmonic bass level, 0 off, 1 soft, 2 medium, 3 strong (V1.7.2).
  */
-data class SubwooferSettings(val redirectHz: Int = 0, val boostDb: Int = 0) {
+data class SubwooferSettings(val redirectHz: Int = 0, val boostDb: Int = 0, val harmonics: Int = 0) {
     val isActive: Boolean
-        get() = clamped().let { it.redirectHz > 0 || it.boostDb > 0 }
+        get() = clamped().let { it.redirectHz > 0 || it.boostDb > 0 || it.harmonics > 0 }
 
-    fun clamped(): SubwooferSettings = SubwooferSettings(clampRedirect(redirectHz), clampBoost(boostDb))
+    fun clamped(): SubwooferSettings =
+        SubwooferSettings(clampRedirect(redirectHz), clampBoost(boostDb), clampHarmonics(harmonics))
+
+    fun nextHarmonics(): SubwooferSettings = copy(harmonics = (clampHarmonics(harmonics) + 1) % (MAX_HARMONICS + 1))
 
     fun nextRedirect(): SubwooferSettings = copy(redirectHz = next(REDIRECT_CHOICES_HZ, clampRedirect(redirectHz)))
 
@@ -112,6 +116,9 @@ data class SubwooferSettings(val redirectHz: Int = 0, val boostDb: Int = 0) {
     companion object {
         val REDIRECT_CHOICES_HZ = listOf(0, 80, 100, 120)
         val BOOST_CHOICES_DB = listOf(0, 3, 6, 9)
+        const val MAX_HARMONICS = 3
+
+        fun clampHarmonics(level: Int): Int = level.coerceIn(0, MAX_HARMONICS)
 
         fun clampRedirect(hz: Int): Int = if (hz in REDIRECT_CHOICES_HZ) hz else 0
 

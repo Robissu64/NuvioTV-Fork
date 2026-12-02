@@ -1525,6 +1525,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                 stage = "event-select-audio",
                 message = "index=${event.index}"
             )
+            noteUserAudioTrackChoice(event.index)
             rememberAudioSelection(event.index)
             // Tunnelled playback: in-place AudioTrack recreation inside a live
             // tunnel latches bad frame pacing on some vendor HALs (Prism+
@@ -1883,7 +1884,20 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             filterSourceStreamsByAddon(event.addonName)
         }
         is PlayerEvent.OnSourceStreamSelected -> {
-            switchToSourceStream(event.stream)
+            onSourceStreamPicked(event.stream)
+        }
+        PlayerEvent.OnPickExternalAudio -> {
+            _uiState.update { it.copy(showAudioOverlay = false) }
+            openExternalAudioPicker()
+        }
+        PlayerEvent.OnToggleSourcesPanelAudioMode -> {
+            toggleSourcesPanelAudioMode()
+        }
+        is PlayerEvent.OnAdjustExternalAudioOffset -> {
+            adjustExternalAudioOffset(event.deltaMs)
+        }
+        PlayerEvent.OnRemoveExternalAudio -> {
+            removeExternalAudio()
         }
         PlayerEvent.OnDismissTransientOverlay -> {
             _uiState.update {

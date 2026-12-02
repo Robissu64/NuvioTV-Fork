@@ -1,5 +1,16 @@
 # Teste experimental — Nuvio V1.3
 
+## V1.8.1 (1373) — áudio de outra fonte
+
+- Abrir o vídeo (ex.: 4K em inglês) → Áudio → "Áudio de outra fonte" → "Escolher a fonte do áudio…" → escolher a versão dublada no painel Fontes.
+- Conferir: a dublagem entra sozinha marcada "Outra fonte"; aviso de duração; sincronia com a boca; avançar/voltar mantém a sincronia; botões de sincronia aplicam após uma pausa curta; "Remover o áudio externo" volta ao áudio original.
+- No painel Fontes, "Só o áudio: Ligado/Desligado" alterna entre trocar a fonte inteira e pegar só o áudio.
+- Testado 01/12 com Percy Jackson S02E02 (4K + 1080p DUAL): sem problemas.
+
+## V1.7.2 (1371) — grave por harmônicos
+
+- Mixer: "Grave por harmônicos" (Desligado → Suave → Médio → Forte). Igual ao trecho 5 do A/B: sub Desligado, reforço Desligado, harmônicos Forte.
+
 ## V1.7 (1369) — subwoofer e sem limitador
 
 - Mixer: "Graves para o subwoofer" (Desligado → 80 → 100 → 120 Hz) e "Reforço de sub-grave" (Desligado → +3 → +6 → +9 dB). Testar Whalefall 73:15-73:50 com Desligado/Desligado e depois 100 Hz + 6 dB; comparar o sonar.

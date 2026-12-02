@@ -68,6 +68,8 @@ internal fun StreamSourcesSidePanel(
     onReload: () -> Unit,
     onAddonFilterSelected: (String?) -> Unit,
     onStreamSelected: (Stream) -> Unit,
+    /** Toggles "audio only" (take only the picked source's audio); null hides the toggle. */
+    onToggleAudioOnly: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -194,7 +196,11 @@ internal fun StreamSourcesSidePanel(
             .background(Color.Black.copy(alpha = 0.85f))
     ) {
         Column(modifier = Modifier.padding(NuvioTheme.spacing.lg)) {
-            PanelEyebrow(text = stringResource(R.string.sources_title))
+            PanelEyebrow(
+                text = stringResource(
+                    if (uiState.sourcesPanelPicksAudio) R.string.sources_pick_audio_title else R.string.sources_title
+                )
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -203,6 +209,28 @@ internal fun StreamSourcesSidePanel(
             ) {
                 // Merge 0.8.8: reload lives on the RefreshFilterChip in the chip row
                 // (unified with StreamScreen); the header keeps only Close.
+                if (onToggleAudioOnly != null) {
+                    DialogButton(
+                        text = stringResource(
+                            R.string.sources_audio_only_toggle,
+                            stringResource(
+                                if (uiState.sourcesPanelPicksAudio) R.string.audio_speaker_on else R.string.audio_speaker_off
+                            )
+                        ),
+                        onClick = onToggleAudioOnly,
+                        isPrimary = uiState.sourcesPanelPicksAudio,
+                        modifier = Modifier.onKeyEvent { event ->
+                            if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                                event.key == Key.DirectionDown
+                            ) {
+                                val activeIdx = if (uiState.sourceSelectedAddonFilter == null) 1
+                                    else (orderedAddonNames.indexOf(uiState.sourceSelectedAddonFilter) + 2).coerceAtLeast(1)
+                                requestChipFocus(activeIdx)
+                                true
+                            } else false
+                        }
+                    )
+                }
                 DialogButton(
                     text = stringResource(R.string.sources_close),
                     onClick = onClose,
@@ -223,6 +251,15 @@ internal fun StreamSourcesSidePanel(
             }
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+
+            if (uiState.sourcesPanelPicksAudio) {
+                Text(
+                    text = stringResource(R.string.sources_pick_audio_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.8f)
+                )
+                Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+            }
 
             // Current content info
             val context = LocalContext.current

@@ -1647,6 +1647,9 @@ fun PlayerScreen(
                     onReload = { viewModel.onEvent(PlayerEvent.OnReloadSourceStreams) },
                     onAddonFilterSelected = { viewModel.onEvent(PlayerEvent.OnSourceAddonFilterSelected(it)) },
                     onStreamSelected = { viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(it)) },
+                    onToggleAudioOnly = if (uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER) {
+                        { viewModel.onEvent(PlayerEvent.OnToggleSourcesPanelAudioMode) }
+                    } else null,
                     modifier = Modifier.align(Alignment.CenterEnd)
                 )
             }
@@ -1730,6 +1733,11 @@ fun PlayerScreen(
             onStereoUpmixChange = { viewModel.onEvent(PlayerEvent.OnSetStereoUpmix(it)) },
             subwoofer = uiState.subwoofer,
             onSubwooferChange = { viewModel.onEvent(PlayerEvent.OnSetSubwoofer(it)) },
+            externalAudio = uiState.externalAudio,
+            isExternalAudioAvailable = uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER,
+            onPickExternalAudio = { viewModel.onEvent(PlayerEvent.OnPickExternalAudio) },
+            onExternalAudioOffsetChange = { viewModel.onEvent(PlayerEvent.OnAdjustExternalAudioOffset(it)) },
+            onRemoveExternalAudio = { viewModel.onEvent(PlayerEvent.OnRemoveExternalAudio) },
             onTrackSelected = { viewModel.onEvent(PlayerEvent.OnSelectAudioTrack(it)) },
             onAudioDelayChange = { viewModel.onEvent(PlayerEvent.OnSetAudioDelayMs(it)) },
             onAmplificationChange = { viewModel.onEvent(PlayerEvent.OnSetAudioAmplificationDb(it)) },

@@ -35,7 +35,8 @@ internal fun PlayerRuntimeController.applySpeakerMixSettings(settings: PlayerSet
     if (!eligible && _uiState.value.speakerTestChannel != null) setSpeakerTestChannel(null)
     ffmpegAudioRenderer?.setChannelGainsDb(mix.clamped().toArray())
     ffmpegAudioRenderer?.setStereoUpmix(settings.stereoUpmixEnabled)
-    ffmpegAudioRenderer?.setBassManagement(settings.subwoofer.redirectHz, settings.subwoofer.boostDb)
+    ffmpegAudioRenderer?.setBassManagement(
+        settings.subwoofer.redirectHz, settings.subwoofer.boostDb, settings.subwoofer.harmonics)
     ffmpegAudioRenderer?.setForceOpticalPassthrough(forceAc3)
     val previousUpmix = lastAppliedStereoUpmix
     lastAppliedStereoUpmix = settings.stereoUpmixEnabled

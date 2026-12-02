@@ -91,6 +91,11 @@ internal fun AudioSelectionOverlay(
     onStereoUpmixChange: (Boolean) -> Unit,
     subwoofer: com.nuvio.tv.core.player.SubwooferSettings,
     onSubwooferChange: (com.nuvio.tv.core.player.SubwooferSettings) -> Unit,
+    externalAudio: ExternalAudioUiState?,
+    isExternalAudioAvailable: Boolean,
+    onPickExternalAudio: () -> Unit,
+    onExternalAudioOffsetChange: (Int) -> Unit,
+    onRemoveExternalAudio: () -> Unit,
     persistAmplification: Boolean,
     onTrackSelected: (Int) -> Unit,
     onAudioDelayChange: (Int) -> Unit,
@@ -102,6 +107,7 @@ internal fun AudioSelectionOverlay(
 ) {
     val tracksFocusRequester = remember { FocusRequester() }
     val mixerPresetFocusRequester = remember { FocusRequester() }
+    val externalFocusRequester = remember { FocusRequester() }
     val delayMinusFocusRequester = remember { FocusRequester() }
     val delayPlusFocusRequester = remember { FocusRequester() }
     val ampMinusFocusRequester = remember { FocusRequester() }
@@ -189,12 +195,16 @@ internal fun AudioSelectionOverlay(
         LaunchedEffect(isSpeakerMixAvailable) {
             if (!isSpeakerMixAvailable && panelMode == AudioPanelMode.Mixer) panelMode = AudioPanelMode.Tracks
         }
+        LaunchedEffect(isExternalAudioAvailable) {
+            if (!isExternalAudioAvailable && panelMode == AudioPanelMode.External) panelMode = AudioPanelMode.Tracks
+        }
         val editorOpen = panelMode == AudioPanelMode.Adjustments
 
         LaunchedEffect(panelMode) {
             when (panelMode) {
                 AudioPanelMode.Adjustments -> runCatching { delayMinusFocusRequester.requestFocus() }
                 AudioPanelMode.Mixer -> runCatching { mixerPresetFocusRequester.requestFocus() }
+                AudioPanelMode.External -> runCatching { externalFocusRequester.requestFocus() }
                 AudioPanelMode.Tracks -> runCatching { tracksFocusRequester.requestFocus() }
             }
         }
@@ -235,9 +245,34 @@ internal fun AudioSelectionOverlay(
                 }
             )
 
+            if (isExternalAudioAvailable) {
+                Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+                PanelActionRow(
+                    label = if (panelMode == AudioPanelMode.External) {
+                        stringResource(R.string.panel_audio_back_to_tracks)
+                    } else {
+                        stringResource(
+                            R.string.audio_external_row,
+                            stringResource(if (externalAudio != null) R.string.audio_speaker_on else R.string.audio_speaker_off)
+                        )
+                    },
+                    onClick = {
+                        panelMode = if (panelMode == AudioPanelMode.External) AudioPanelMode.Tracks else AudioPanelMode.External
+                    }
+                )
+            }
+
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
 
-            if (panelMode == AudioPanelMode.Mixer) {
+            if (panelMode == AudioPanelMode.External) {
+                ExternalAudioContent(
+                    state = externalAudio,
+                    focusRequester = externalFocusRequester,
+                    onPick = onPickExternalAudio,
+                    onOffsetChange = onExternalAudioOffsetChange,
+                    onRemove = onRemoveExternalAudio
+                )
+            } else if (panelMode == AudioPanelMode.Mixer) {
                 SpeakerMixerContent(
                     mix = speakerMix,
                     stereoUpmix = stereoUpmixEnabled,
@@ -354,7 +389,9 @@ private fun AudioTrackCard(
         track.channelCount?.let { "$it ch" },
         track.sampleRate?.let { "${it / 1000} kHz" }
     ).joinToString(" · ")
+    val externalTag = if (track.isExternal) stringResource(R.string.audio_external_track_tag) else null
     val subtitle = listOfNotNull(
+        externalTag,
         languageLine,
         metadata.ifBlank { null }
     ).joinToString(" · ").ifBlank { null }
@@ -742,7 +779,149 @@ private fun StepCard(
     }
 }
 
-private enum class AudioPanelMode { Tracks, Adjustments, Mixer }
+private enum class AudioPanelMode { Tracks, Adjustments, Mixer, External }
+
+@Composable
+private fun ExternalAudioContent(
+    state: ExternalAudioUiState?,
+    focusRequester: FocusRequester,
+    onPick: () -> Unit,
+    onOffsetChange: (Int) -> Unit,
+    onRemove: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = NuvioTheme.spacing.xs, bottom = NuvioTheme.spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (state == null) {
+            Text(
+                text = stringResource(R.string.audio_external_hint_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.75f)
+            )
+            PanelActionRow(
+                label = stringResource(R.string.audio_external_pick),
+                onClick = onPick,
+                focusRequester = focusRequester
+            )
+            return@Column
+        }
+        Text(
+            text = stringResource(R.string.audio_external_source, state.sourceName),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White,
+            maxLines = 3
+        )
+        val check = state.durationCheck
+        Text(
+            text = when {
+                !state.ready -> stringResource(R.string.audio_external_loading)
+                check is com.nuvio.tv.core.player.ExternalAudioSync.DurationCheck.Match ->
+                    stringResource(R.string.audio_external_check_match)
+                check is com.nuvio.tv.core.player.ExternalAudioSync.DurationCheck.SpeedMismatch ->
+                    stringResource(R.string.audio_external_check_speed)
+                check is com.nuvio.tv.core.player.ExternalAudioSync.DurationCheck.LengthMismatch ->
+                    stringResource(
+                        R.string.audio_external_check_length,
+                        com.nuvio.tv.core.player.ExternalAudioSync.formatDifference(check.diffMs)
+                    )
+                else -> stringResource(R.string.audio_external_check_unknown)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.8f)
+        )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(
+                text = stringResource(
+                    R.string.audio_external_sync,
+                    com.nuvio.tv.core.player.ExternalAudioSync.formatOffset(state.offsetMs)
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                com.nuvio.tv.core.player.ExternalAudioSync.OFFSET_STEPS_MS.forEachIndexed { index, step ->
+                    TextStepCard(
+                        label = externalStepLabel(step),
+                        onClick = { onOffsetChange(step) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (index == 0) Modifier.focusRequester(focusRequester) else Modifier)
+                    )
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.audio_external_sync_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.66f)
+        )
+        PanelActionRow(
+            label = stringResource(R.string.audio_external_change),
+            onClick = onPick
+        )
+        PanelActionRow(
+            label = stringResource(R.string.audio_external_remove),
+            onClick = onRemove
+        )
+    }
+}
+
+private fun externalStepLabel(stepMs: Int): String {
+    val seconds = stepMs / 1000.0
+    return if (stepMs % 1000 == 0) {
+        String.format(Locale.US, "%+ds", stepMs / 1000)
+    } else {
+        String.format(Locale.US, "%+.1f", seconds)
+    }
+}
+
+@Composable
+private fun TextStepCard(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier,
+        colors = CardDefaults.colors(
+            containerColor = Color.Transparent,
+            focusedContainerColor = Color.White.copy(alpha = 0.12f)
+        ),
+        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        border = CardDefaults.border(
+            border = Border(
+                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White.copy(alpha = 0.18f)),
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White),
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            )
+        ),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White
+            )
+        }
+    }
+}
 
 @Composable
 private fun SpeakerMixerContent(
@@ -788,6 +967,10 @@ private fun SpeakerMixerContent(
         PanelActionRow(
             label = stringResource(R.string.audio_sub_boost, subwooferBoostLabel(subwoofer, offLabel)),
             onClick = { onSubwooferChange(subwoofer.nextBoost()) }
+        )
+        PanelActionRow(
+            label = stringResource(R.string.audio_sub_harmonics, subwooferHarmonicsLabel(subwoofer, offLabel)),
+            onClick = { onSubwooferChange(subwoofer.nextHarmonics()) }
         )
         for (channel in SpeakerChannel.values()) {
             val db = mix[channel]

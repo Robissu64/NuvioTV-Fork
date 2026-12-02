@@ -336,8 +336,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("tvTest")) { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(1369)
-            output.versionName.set("0.9.0-center-v1.7-sub")
+            output.versionCode.set(1373)
+            output.versionName.set("0.9.0-center-v1.8.1-external-audio")
         }
     }
 }

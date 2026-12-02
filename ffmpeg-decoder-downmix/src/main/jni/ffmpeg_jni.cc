@@ -138,9 +138,11 @@ struct DecoderContext {
   // filter state (bass_manager.h); logged_bass_* (+1 sentinel) log changes.
   int bass_crossover_hz;
   int sub_boost_db;
+  int sub_harmonics;
   nuvio_bass::State bass_state;
   int logged_bass_crossover_plus1;
   int logged_sub_boost_plus1;
+  int logged_sub_harmonics_plus1;
   // V1.6 stereo -> 5.1 upmix: libavfilter "surround" graph, rebuilt whenever
   // the stereo input format changes and dropped on flush/seek.
   AVFilterGraph* upmix_graph;
@@ -317,7 +319,8 @@ AUDIO_DECODER_FUNC(jint, ffmpegDecode, jlong context, jobject inputData,
                    jint testToneChannel,
                    jboolean stereoUpmix,
                    jint bassCrossoverHz,
-                   jint subBoostDb) {
+                   jint subBoostDb,
+                   jint subHarmonics) {
   if (!context) {
     LOGE("Context must be non-NULL.");
     return -1;
@@ -355,6 +358,7 @@ AUDIO_DECODER_FUNC(jint, ffmpegDecode, jlong context, jobject inputData,
   }
   ((DecoderContext*)context)->bass_crossover_hz = nuvio_bass::clampCrossover(bassCrossoverHz);
   ((DecoderContext*)context)->sub_boost_db = nuvio_bass::clampBoost(subBoostDb);
+  ((DecoderContext*)context)->sub_harmonics = nuvio_bass::clampHarmonics(subHarmonics);
   const int ret =
       decodePacket((DecoderContext*)context, packet, outputBuffer, outputSize,
                    userCenterMixLevelDb,
@@ -727,13 +731,16 @@ static int transcodeFrame(DecoderContext* decoderContext, AVFrame* frame,
   // scales the redirected bass. Skipped while a test tone plays (the tone must
   // stay on the one speaker being identified).
   nuvio_bass::configure(&decoderContext->bass_state, decoderContext->bass_crossover_hz,
-                        decoderContext->sub_boost_db, encoderRate);
+                        decoderContext->sub_boost_db, decoderContext->sub_harmonics, encoderRate);
   if (decoderContext->logged_bass_crossover_plus1 != decoderContext->bass_state.crossoverHz + 1 ||
-      decoderContext->logged_sub_boost_plus1 != decoderContext->bass_state.boostDb + 1) {
-    LOGD("CENTER_TEST_V1_7: subwoofer redirect %d Hz, sub-bass boost %+d dB",
-         decoderContext->bass_state.crossoverHz, decoderContext->bass_state.boostDb);
+      decoderContext->logged_sub_boost_plus1 != decoderContext->bass_state.boostDb + 1 ||
+      decoderContext->logged_sub_harmonics_plus1 != decoderContext->bass_state.harmonics + 1) {
+    LOGD("CENTER_TEST_V1_7: subwoofer redirect %d Hz, sub-bass boost %+d dB, harmonics level %d",
+         decoderContext->bass_state.crossoverHz, decoderContext->bass_state.boostDb,
+         decoderContext->bass_state.harmonics);
     decoderContext->logged_bass_crossover_plus1 = decoderContext->bass_state.crossoverHz + 1;
     decoderContext->logged_sub_boost_plus1 = decoderContext->bass_state.boostDb + 1;
+    decoderContext->logged_sub_harmonics_plus1 = decoderContext->bass_state.harmonics + 1;
   }
   if (testToneChannel < 0 && nuvio_bass::active(&decoderContext->bass_state)) {
     static const AVChannel kMainIds[nuvio_bass::kMains] = {

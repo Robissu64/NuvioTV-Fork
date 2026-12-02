@@ -65,6 +65,7 @@ import java.util.List;
   /** V1.7 subwoofer management: redirect crossover (0 = off) and sub-bass boost in dB. */
   private volatile int bassCrossoverHz;
   private volatile int subBoostDb;
+  private volatile int subHarmonics;
   private volatile boolean downmixNormalizationEnabled;
   private int outputBufferSize;
 
@@ -169,7 +170,8 @@ import java.util.List;
             outputEncoding == C.ENCODING_AC3 ? testToneChannel : -1,
             outputEncoding == C.ENCODING_AC3 && stereoUpmix,
             outputEncoding == C.ENCODING_AC3 ? bassCrossoverHz : 0,
-            outputEncoding == C.ENCODING_AC3 ? subBoostDb : 0);
+            outputEncoding == C.ENCODING_AC3 ? subBoostDb : 0,
+            outputEncoding == C.ENCODING_AC3 ? subHarmonics : 0);
     if (result == AUDIO_DECODER_ERROR_OTHER) {
       return new FfmpegDecoderException("Error decoding (see logcat).");
     } else if (result == AUDIO_DECODER_ERROR_INVALID_DATA) {
@@ -268,11 +270,13 @@ import java.util.List;
   /**
    * Subwoofer management on the AC-3 transcode: bass below {@code crossoverHz} (80, 100 or
    * 120; anything else = off) moves from the five main speakers to the LFE, and the LFE
-   * gets a {@code boostDb} (0..9) sub-bass shelf. Applied live; validated natively.
+   * gets a {@code boostDb} (0..9) sub-bass shelf and {@code harmonics} (0 off .. 3 strong)
+   * harmonic bass. Applied live; validated natively.
    */
-  public void setBassManagement(int crossoverHz, int boostDb) {
+  public void setBassManagement(int crossoverHz, int boostDb, int harmonics) {
     bassCrossoverHz = crossoverHz;
     subBoostDb = boostDb;
+    subHarmonics = harmonics;
   }
 
   /** Enables the stereo to 5.1 upmix for this decoder (AC-3 transcode only). */
@@ -426,7 +430,8 @@ import java.util.List;
       int testToneChannel,
       boolean stereoUpmix,
       int bassCrossoverHz,
-      int subBoostDb);
+      int subBoostDb,
+      int subHarmonics);
 
   private native int ffmpegGetChannelCount(long context);
 

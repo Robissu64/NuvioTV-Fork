@@ -371,6 +371,7 @@ internal fun PlayerRuntimeController.dismissSourcesPanel() {
     _uiState.update {
         it.copy(
             showSourcesPanel = false,
+            sourcesPanelPicksAudio = false,
             isLoadingSourceStreams = false
         )
     }
@@ -576,6 +577,8 @@ private fun PlayerRuntimeController.applySelectedStreamState(
     headers: Map<String, String>
 ) {
     val playbackRequest = PlayerMediaSourceFactory.normalizePlaybackRequest(url, headers)
+    // External audio belongs to the video it was attached to.
+    if (externalAudio != null && externalAudio?.videoUrl != playbackRequest.url) clearExternalAudioState()
     currentStreamUrl = playbackRequest.url
     currentHeaders = playbackRequest.headers
     currentFilename = stream.behaviorHints?.filename ?: navigationArgs.filename

@@ -130,7 +130,8 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
                             codec = codecName,
                             channelCount = format.channelCount.takeIf { it > 0 },
                             isSelected = isSelected,
-                            sampleRate = format.sampleRate.takeIf { it > 0 }
+                            sampleRate = format.sampleRate.takeIf { it > 0 },
+                            isExternal = isExternalAudioGroupId(trackGroup.mediaTrackGroup.id)
                         )
                     )
                 }
@@ -294,6 +295,9 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
 
     maybeRestorePendingAudioSelectionAfterSubtitleRefresh(audioTracks)?.let { restoredIndex ->
         selectedAudioIndex = restoredIndex
+    }
+    syncExternalAudioTracks(audioTracks)?.let { externalIndex ->
+        selectedAudioIndex = externalIndex
     }
 
     _uiState.update { state ->

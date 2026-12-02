@@ -1738,12 +1738,17 @@
     <string name="audio_speaker_short_lfe">Sub</string>
     <string name="audio_speaker_short_surround_left">TE</string>
     <string name="audio_speaker_short_surround_right">TD</string>
-    <string name="audio_sub_redirect">Graves para o subwoofer: %1$s</string>
-    <string name="audio_sub_redirect_value">abaixo de %1$d Hz</string>
+    <string name="audio_sub_redirect">Graves para o sub: %1$s</string>
+    <string name="audio_sub_redirect_value">%1$d Hz</string>
     <string name="audio_sub_redirect_sub">Tira das cinco caixas tudo abaixo da frequência escolhida e manda para o subwoofer, como o gerenciamento de graves de um cinema. As caixas da soundbar não tocam grave profundo, mas os filmes costumam colocar grave nelas. Pressione para alternar: Desligado, 80, 100, 120 Hz.</string>
     <string name="audio_sub_boost">Reforço de sub-grave: %1$s</string>
     <string name="audio_sub_boost_value">+%1$d dB</string>
     <string name="audio_sub_boost_sub">Realça o grave mais profundo (por volta de 20-50 Hz) no subwoofer, onde o subwoofer da soundbar começa a perder força. Infrassom abaixo de 16 Hz é filtrado. Sem limitador de pico. Pressione para alternar: Desligado, +3, +6, +9 dB.</string>
+    <string name="audio_sub_harmonics">Grave por harmônicos: %1$s</string>
+    <string name="audio_sub_harmonics_soft">Suave</string>
+    <string name="audio_sub_harmonics_medium">Médio</string>
+    <string name="audio_sub_harmonics_strong">Forte</string>
+    <string name="audio_sub_harmonics_sub">Faz o grave muito profundo (20-45 Hz, abaixo do que o subwoofer da soundbar toca com força) ser ouvido, somando seus harmônicos em 45-120 Hz no subwoofer. Só age quando há grave profundo. Pressione para alternar: Desligado, Suave, Médio, Forte.</string>
     <string name="audio_speaker_on">Ligado</string>
     <string name="audio_speaker_off">Desligado</string>
     <string name="audio_stereo_upmix">Expandir estéreo para 5.1: %1$s</string>
@@ -3162,4 +3167,26 @@
     <string name="subtitle_local_transfer_expired">O envio expirou. Feche e abra novamente para obter outro QR.</string>
     <string name="subtitle_local_send">Enviar legenda</string>
     <string name="subtitle_local_received">Arquivo recebido. Aguarde a legenda aparecer na TV.</string>
+    <!-- External audio (audio of another source over this video) -->
+    <string name="audio_external_row">Áudio de outra fonte: %1$s</string>
+    <string name="audio_external_hint_empty">Toca o áudio de outra fonte (por exemplo, uma versão dublada) sobre este vídeo. O vídeo continua o mesmo.</string>
+    <string name="audio_external_pick">Escolher a fonte do áudio…</string>
+    <string name="audio_external_change">Trocar a fonte do áudio…</string>
+    <string name="audio_external_remove">Remover o áudio externo</string>
+    <string name="audio_external_source">Fonte: %1$s</string>
+    <string name="audio_external_loading">Carregando o áudio…</string>
+    <string name="audio_external_check_match">Mesma duração do vídeo: deve encaixar.</string>
+    <string name="audio_external_check_speed">Velocidade diferente (25 x 23,976 fps): o som vai escorregar e o ajuste não corrige.</string>
+    <string name="audio_external_check_length">A duração difere do vídeo em %1$s: pode precisar de ajuste ou ser outra versão do filme.</string>
+    <string name="audio_external_check_unknown">Não deu para comparar as durações.</string>
+    <string name="audio_external_sync">Sincronia: %1$s</string>
+    <string name="audio_external_sync_hint">Positivo atrasa o áudio externo, negativo adianta. Aplica após uma pausa curta.</string>
+    <string name="audio_external_track_tag">Outra fonte</string>
+    <string name="sources_pick_audio_title">Escolha a fonte do áudio</string>
+    <string name="sources_pick_audio_hint">O vídeo continua o atual; só o áudio da fonte escolhida é usado.</string>
+    <string name="sources_audio_only_toggle">Só o áudio: %1$s</string>
+    <string name="audio_external_error_engine">O áudio de outra fonte só funciona no ExoPlayer.</string>
+    <string name="audio_external_error_no_link">Essa fonte não tem link direto para o áudio.</string>
+    <string name="audio_external_error_same_source">Essa já é a fonte do vídeo.</string>
+    <string name="audio_external_error_playback">O áudio da outra fonte falhou; voltei para o áudio do próprio vídeo.</string>
 </resources>

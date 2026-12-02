@@ -602,6 +602,7 @@ class PlayerSettingsDataStore @Inject constructor(
     private val stereoUpmixEnabledKey = booleanPreferencesKey("stereo_upmix_enabled")
     private val subwooferRedirectHzKey = intPreferencesKey("subwoofer_redirect_hz")
     private val subBassBoostDbKey = intPreferencesKey("sub_bass_boost_db")
+    private val subHarmonicsKey = intPreferencesKey("sub_harmonics_level")
 
     private fun speakerMixKey(channel: SpeakerChannel) = when (channel) {
         SpeakerChannel.FRONT_LEFT -> speakerMixFrontLeftKey
@@ -1009,7 +1010,8 @@ class PlayerSettingsDataStore @Inject constructor(
                 stereoUpmixEnabled = prefs[stereoUpmixEnabledKey] ?: false,
                 subwoofer = com.nuvio.tv.core.player.SubwooferSettings(
                     redirectHz = prefs[subwooferRedirectHzKey] ?: 0,
-                    boostDb = prefs[subBassBoostDbKey] ?: 0
+                    boostDb = prefs[subBassBoostDbKey] ?: 0,
+                    harmonics = prefs[subHarmonicsKey] ?: 0
                 ).clamped(),
                 forceOpticalPassthrough = prefs[forceOpticalPassthroughKey] ?: false,
                 allowAc3Passthrough = prefs[allowAc3PassthroughKey] ?: true,
@@ -1299,6 +1301,7 @@ class PlayerSettingsDataStore @Inject constructor(
         store().edit { prefs ->
             prefs[subwooferRedirectHzKey] = clamped.redirectHz
             prefs[subBassBoostDbKey] = clamped.boostDb
+            prefs[subHarmonicsKey] = clamped.harmonics
         }
     }
 

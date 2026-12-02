@@ -54,4 +54,11 @@ class SpeakerMixTest {
         assertEquals(SubwooferSettings(0, 0), SubwooferSettings(-5, -5).clamped())
         assertFalse(SubwooferSettings(90, 2).isActive)
     }
+    @Test fun harmonicsCycleAndActivate() {
+        val off = SubwooferSettings()
+        assertEquals(listOf(1, 2, 3, 0), generateSequence(off) { it.nextHarmonics() }.drop(1).take(4).map { it.harmonics }.toList())
+        assertTrue(SubwooferSettings(harmonics = 3).isActive)
+        assertEquals(3, SubwooferSettings(harmonics = 9).clamped().harmonics)
+        assertEquals(0, SubwooferSettings(harmonics = -2).clamped().harmonics)
+    }
 }

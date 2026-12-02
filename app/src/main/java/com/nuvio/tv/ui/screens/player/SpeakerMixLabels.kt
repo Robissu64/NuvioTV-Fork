@@ -61,3 +61,12 @@ internal fun subwooferBoostLabel(settings: com.nuvio.tv.core.player.SubwooferSet
     val db = settings.clamped().boostDb
     return if (db == 0) offLabel else androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.audio_sub_boost_value, db)
 }
+
+@androidx.compose.runtime.Composable
+internal fun subwooferHarmonicsLabel(settings: com.nuvio.tv.core.player.SubwooferSettings, offLabel: String): String =
+    when (settings.clamped().harmonics) {
+        1 -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.audio_sub_harmonics_soft)
+        2 -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.audio_sub_harmonics_medium)
+        3 -> androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.audio_sub_harmonics_strong)
+        else -> offLabel
+    }

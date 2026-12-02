@@ -167,6 +167,10 @@ data class PlayerUiState(
     val episodeStreamsTitle: String? = null,
     // Stream sources side panel (for switching streams during playback)
     val showSourcesPanel: Boolean = false,
+    /** The sources panel is picking a source for its audio only (the video stays). */
+    val sourcesPanelPicksAudio: Boolean = false,
+    /** Audio of another release played over the current video, when attached. */
+    val externalAudio: ExternalAudioUiState? = null,
     val isLoadingSourceStreams: Boolean = false,
     val sourceStreamsError: String? = null,
     val sourceAllStreams: List<Stream> = emptyList(),
@@ -263,7 +267,17 @@ data class TrackInfo(
     val channelCount: Int? = null,
     val isForced: Boolean = false,
     val isSelected: Boolean = false,
-    val sampleRate: Int? = null
+    val sampleRate: Int? = null,
+    /** Audio track that comes from the external audio source, not the video's file. */
+    val isExternal: Boolean = false
+)
+
+data class ExternalAudioUiState(
+    val sourceName: String,
+    val offsetMs: Int = 0,
+    val ready: Boolean = false,
+    val durationCheck: com.nuvio.tv.core.player.ExternalAudioSync.DurationCheck =
+        com.nuvio.tv.core.player.ExternalAudioSync.DurationCheck.Unknown
 )
 
 data class NextEpisodeInfo(
@@ -341,6 +355,11 @@ sealed class PlayerEvent {
     data object OnReloadSourceStreams : PlayerEvent()
     data class OnSourceAddonFilterSelected(val addonName: String?) : PlayerEvent()
     data class OnSourceStreamSelected(val stream: Stream) : PlayerEvent()
+    /** Opens the sources panel to pick a source whose audio plays over this video. */
+    data object OnPickExternalAudio : PlayerEvent()
+    data object OnToggleSourcesPanelAudioMode : PlayerEvent()
+    data class OnAdjustExternalAudioOffset(val deltaMs: Int) : PlayerEvent()
+    data object OnRemoveExternalAudio : PlayerEvent()
     data object OnDismissTransientOverlay : PlayerEvent()
     data object OnRetry : PlayerEvent()
     data object OnReportPlaybackIssue : PlayerEvent()

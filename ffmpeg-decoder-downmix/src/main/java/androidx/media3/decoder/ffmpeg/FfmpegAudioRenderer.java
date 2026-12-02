@@ -74,6 +74,7 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
   /** V1.7: subwoofer management (redirect crossover Hz, 0 = off; sub-bass boost dB). */
   private volatile int bassCrossoverHz;
   private volatile int subBoostDb;
+  private volatile int subHarmonics;
   private volatile Set<String> deniedTranscodeMimes = Collections.emptySet();
 
   public FfmpegAudioRenderer() {
@@ -221,7 +222,7 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
     decoder.setChannelGainsDb(transcodeToAc3 && forceOpticalPassthrough ? channelGainsDb : NEUTRAL_MIX);
     decoder.setStereoUpmix(transcodeToAc3 && forceOpticalPassthrough && stereoUpmix);
     decoder.setTestToneChannel(forceOpticalPassthrough ? testToneChannel : -1);
-    decoder.setBassManagement(bassCrossoverHz, subBoostDb);
+    decoder.setBassManagement(bassCrossoverHz, subBoostDb, subHarmonics);
     decoder.setDownmixNormalizationEnabled(downmixNormalizationEnabled);
     activeDecoder = decoder;
     TraceUtil.endSection();
@@ -289,11 +290,12 @@ public final class FfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioD
   }
 
   /** Subwoofer management on the AC-3 transcode, applied live to the active decoder. */
-  public void setBassManagement(int crossoverHz, int boostDb) {
+  public void setBassManagement(int crossoverHz, int boostDb, int harmonics) {
     bassCrossoverHz = crossoverHz;
     subBoostDb = boostDb;
+    subHarmonics = harmonics;
     @Nullable FfmpegAudioDecoder decoder = activeDecoder;
-    if (decoder != null) decoder.setBassManagement(crossoverHz, boostDb);
+    if (decoder != null) decoder.setBassManagement(crossoverHz, boostDb, harmonics);
   }
 
   /** Plays the test tone on mixer channel 0..5 (FL, FR, FC, LFE, SL, SR), live; -1 stops it. */
