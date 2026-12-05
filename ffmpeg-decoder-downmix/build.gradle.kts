@@ -21,6 +21,10 @@ val ffmpegBuildDir = localPath("FFMPEG_BUILD_DIR")
 check(!ffmpegSourceDir.isNullOrBlank() && !ffmpegBuildDir.isNullOrBlank()) {
     "Center Test requires FFMPEG_SOURCE_DIR and FFMPEG_BUILD_DIR. Do not use the original prebuilt decoder."
 }
+// Optional ABI limit for local builds, e.g. -PnuvioAbi=armeabi-v7a (same property as :app).
+val nuvioAbis = providers.gradleProperty("nuvioAbi").orNull
+    ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
+    ?: listOf("armeabi-v7a", "arm64-v8a")
 
 android {
     namespace = "androidx.media3.decoder.ffmpeg"
@@ -29,7 +33,8 @@ android {
 
     defaultConfig {
         minSdk = 24
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        ndk { abiFilters += nuvioAbis }
+        consumerProguardFiles("consumer-rules.pro")
 
         externalNativeBuild {
             cmake {

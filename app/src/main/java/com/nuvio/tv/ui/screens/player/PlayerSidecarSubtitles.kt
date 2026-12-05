@@ -150,8 +150,22 @@ internal fun PlayerRuntimeController.startSidecarAddonSubtitle(subtitle: Subtitl
                     "(buffer preserved)"
             )
 
+            // V2.0: skip the cue scan and signature while the position (which includes the
+            // audio/subtitle delay) and the SDH setting are unchanged, e.g. while paused.
+            var lastRenderedPositionUs = -1L
+            var lastRenderedStripSdh = false
             while (isActive && activeSidecarSubtitleKey == subtitleKey) {
-                renderSidecarCuesAtCurrentPosition()
+                val positionUs = sidecarRenderPositionUs()
+                val stripSdh = currentPlayerSettingsForReport.subtitleStyle.stripSdh
+                if (positionUs == null ||
+                    positionUs != lastRenderedPositionUs ||
+                    stripSdh != lastRenderedStripSdh ||
+                    lastSidecarCueSignature == null
+                ) {
+                    renderSidecarCuesAtCurrentPosition()
+                    lastRenderedPositionUs = positionUs ?: -1L
+                    lastRenderedStripSdh = stripSdh
+                }
                 delay(SIDECAR_RENDER_INTERVAL_MS)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -178,12 +192,7 @@ internal fun PlayerRuntimeController.startSidecarAddonSubtitle(subtitle: Subtitl
 internal fun PlayerRuntimeController.renderSidecarCuesAtCurrentPosition() {
     val cues = sidecarTimedCues
     if (cues.isEmpty() || activeSidecarSubtitleKey == null) return
-    val player = _exoPlayer ?: return
-    val positionUs = (
-        player.currentPosition.coerceAtLeast(0L) * 1_000L +
-            audioDelayUs.get() -
-            subtitleDelayUs.get()
-        ).coerceAtLeast(0L)
+    val positionUs = sidecarRenderPositionUs() ?: return
     val active = collectActiveSidecarCues(cues, positionUs)
     val stripSdh = currentPlayerSettingsForReport.subtitleStyle.stripSdh
     // Sign before sanitising, filtering and merging to skip that work while cues are
@@ -200,6 +209,15 @@ internal fun PlayerRuntimeController.renderSidecarCuesAtCurrentPosition() {
             view.setCues(merged)
         }
     }
+}
+
+private fun PlayerRuntimeController.sidecarRenderPositionUs(): Long? {
+    val player = _exoPlayer ?: return null
+    return (
+        player.currentPosition.coerceAtLeast(0L) * 1_000L +
+            audioDelayUs.get() -
+            subtitleDelayUs.get()
+        ).coerceAtLeast(0L)
 }
 
 private fun PlayerRuntimeController.postToSubtitleView(block: (SubtitleView) -> Unit) {

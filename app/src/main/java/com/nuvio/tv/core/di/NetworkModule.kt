@@ -149,22 +149,27 @@ object NetworkModule {
             // a network interceptor never does. This is what answers whether
             // the 50 MB http_cache is used at all, and whether addons declare
             // anything cacheable. One line per API call, not per media chunk.
-            .addInterceptor { chain ->
-                val response = chain.proceed(chain.request())
-                val served = when {
-                    response.cacheResponse != null && response.networkResponse != null -> "validated"
-                    response.cacheResponse != null -> "cache"
-                    else -> "network"
+            // Off by default: `adb shell setprop log.tag.NuvioCache D`, then restart the app.
+            .apply {
+                if (Log.isLoggable("NuvioCache", Log.DEBUG)) {
+                    addInterceptor { chain ->
+                        val response = chain.proceed(chain.request())
+                        val served = when {
+                            response.cacheResponse != null && response.networkResponse != null -> "validated"
+                            response.cacheResponse != null -> "cache"
+                            else -> "network"
+                        }
+                        val cc = response.header("Cache-Control") ?: "none"
+                        val age = response.header("Age") ?: "none"
+                        val reqHost = chain.request().url.host
+                        android.util.Log.i(
+                            "NuvioCache",
+                            "HTTP_CACHE served=$served code=${response.code} " +
+                                "cc=$cc age=$age host=$reqHost"
+                        )
+                        response
+                    }
                 }
-                val cc = response.header("Cache-Control") ?: "none"
-                val age = response.header("Age") ?: "none"
-                val reqHost = chain.request().url.host
-                android.util.Log.i(
-                    "NuvioCache",
-                    "HTTP_CACHE served=$served code=${response.code} " +
-                        "cc=$cc age=$age host=$reqHost"
-                )
-                response
             }
             // Prevent OkHttp from caching error responses (4xx/5xx).
             .addNetworkInterceptor { chain ->

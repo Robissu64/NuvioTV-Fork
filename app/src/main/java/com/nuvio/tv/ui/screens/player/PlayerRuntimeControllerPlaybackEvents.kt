@@ -291,7 +291,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                             playbackEnded = naturalEnded
                         )
                     }
-                    updateMpvAvailableTracks()
+                    updateMpvAvailableTracksOnTick(view)
                     updateActiveSkipInterval(pos)
                     if (!_playbackTimeline.value.isLive) {
                         evaluatePostPlayOverlayVisibility(
@@ -1450,8 +1450,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
         }
         is PlayerEvent.OnSeekBy -> {
             if (_playbackTimeline.value.isLive) return
-            pendingPreviewSeekPosition = null
-            _uiState.update { it.copy(pendingPreviewSeekPosition = null, previewThumbPositionMs = null) }
+            setScrubPreview(pendingMs = null, thumbMs = null)
             val current = currentPlaybackPositionMs() ?: 0L
             val maxDuration = currentPlaybackDurationMs().takeIf { it >= 0 } ?: Long.MAX_VALUE
             val target = (current + event.deltaMs)
@@ -1478,8 +1477,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             val target = (basePosition + event.deltaMs)
                 .coerceAtLeast(0L)
                 .coerceAtMost(maxDuration)
-            pendingPreviewSeekPosition = target
-            _uiState.update { it.copy(pendingPreviewSeekPosition = target, previewThumbPositionMs = target) }
+            setScrubPreview(pendingMs = target, thumbMs = target)
             // Build 12b (Lever 1): tell the thumbnail worker to prioritise this bucket.
             SeekThumbnails.notePriority(target)
             schedulePendingPreviewSeekExpiry()
@@ -1497,8 +1495,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                 pendingPreviewSeekExpiryJob?.cancel()
                 seekPlaybackTo(target, SeekParameters.CLOSEST_SYNC)
                 updatePlaybackTimeline(currentPosition = target)
-                pendingPreviewSeekPosition = null
-                _uiState.update { it.copy(pendingPreviewSeekPosition = null, previewThumbPositionMs = target) }
+                setScrubPreview(pendingMs = null, thumbMs = target)
                 scheduleProgressSyncAfterSeek()
                 if (_uiState.value.showControls) {
                     showControlsTemporarily()
@@ -1509,8 +1506,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
         }
         is PlayerEvent.OnSeekTo -> {
             if (_playbackTimeline.value.isLive) return
-            pendingPreviewSeekPosition = null
-            _uiState.update { it.copy(pendingPreviewSeekPosition = null, previewThumbPositionMs = null) }
+            setScrubPreview(pendingMs = null, thumbMs = null)
             seekPlaybackTo(event.position, SeekParameters.CLOSEST_SYNC)
             updatePlaybackTimeline(currentPosition = event.position)
             scheduleProgressSyncAfterSeek()
@@ -2206,8 +2202,7 @@ internal fun PlayerRuntimeController.schedulePendingPreviewSeekExpiry() {
     pendingPreviewSeekExpiryJob = scope.launch {
         kotlinx.coroutines.delay(3_000L)
         if (pendingPreviewSeekPosition != null) {
-            pendingPreviewSeekPosition = null
-            _uiState.update { it.copy(pendingPreviewSeekPosition = null, previewThumbPositionMs = null) }
+            setScrubPreview(pendingMs = null, thumbMs = null)
             currentPlaybackPositionMs()?.let { updatePlaybackTimeline(currentPosition = it) }
         }
     }

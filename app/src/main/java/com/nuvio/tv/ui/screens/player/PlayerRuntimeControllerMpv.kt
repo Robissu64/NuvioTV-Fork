@@ -235,10 +235,17 @@ internal fun PlayerRuntimeController.pauseForLifecycle() {
         player.playWhenReady = false
         player.pause()
     }
+    // V2.0: don't keep the 2 Hz progress loop waking Main while in the background.
+    if (progressJob?.isActive == true) {
+        stopProgressUpdates()
+        progressUpdatesStoppedForLifecycle = true
+    }
 }
 
 internal fun PlayerRuntimeController.resumeForLifecycle() {
     isInBackground = false
+    val restartProgressUpdates = progressUpdatesStoppedForLifecycle
+    progressUpdatesStoppedForLifecycle = false
 
     // If the codec crashed while in background, the player was released to free
     // resources. Rebuild it now with the saved position so the user comes back
@@ -260,6 +267,12 @@ internal fun PlayerRuntimeController.resumeForLifecycle() {
     if (player != null && !isUsingMpvEngine()) {
         // Restore automatic audio focus handling that was disabled in pauseForLifecycle().
         player.setAudioAttributes(player.audioAttributes, true)
+
+        // V2.0: restart the progress loop pauseForLifecycle stopped (unless playback
+        // already restarted it).
+        if (restartProgressUpdates && progressJob == null) {
+            startProgressUpdates()
+        }
 
         // Re-create the MediaSession so media controls work in the foreground.
         if (currentMediaSession == null) {
@@ -295,16 +308,49 @@ internal fun PlayerRuntimeController.updateMpvAvailableTracks() {
     }
 }
 
+/**
+ * V2.0: the MPV progress tick used to re-read the whole track list over JNI every 500 ms.
+ * Refresh only when the cheap signature (track count, aid, sid) changed, while any
+ * track-selection work is still pending, or every 10th tick (5 s) as a safety net.
+ * Stays on Main on purpose: a background read could race releasePlayer().
+ */
+internal fun PlayerRuntimeController.updateMpvAvailableTracksOnTick(view: NuvioMpvSurfaceView) {
+    val signature = view.readTrackChangeSignature()
+    mpvTrackTicksSinceRefresh++
+    val due = signature == null ||
+        signature != lastMpvTrackSignature ||
+        mpvTrackTicksSinceRefresh >= MPV_TRACK_REFRESH_SAFETY_TICKS ||
+        hasPendingMpvTrackWork()
+    // A refresh still in flight would drop this one; keep the old signature so the next
+    // tick retries.
+    if (!due || mpvTrackRefreshInProgress) return
+    lastMpvTrackSignature = signature
+    mpvTrackTicksSinceRefresh = 0
+    updateMpvAvailableTracks()
+}
+
+/** Retry-style track work that re-runs on every snapshot until it settles. */
+private fun PlayerRuntimeController.hasPendingMpvTrackWork(): Boolean {
+    return !hasScannedTextTracksOnce ||
+        pendingEngineSwitchTrackPreference != null ||
+        pendingAudioSelectionAfterSubtitleRefresh != null ||
+        pendingDownloadedSubtitleRestore != null ||
+        persistedTrackPreference != null ||
+        !losslessAudioDefaultAppliedForStream ||
+        (!autoSubtitleSelected && !isUserExplicitSubtitleSelection && !downloadedSubtitleRestoredForStream)
+}
+
+private const val MPV_TRACK_REFRESH_SAFETY_TICKS = 10
+
 private fun PlayerRuntimeController.applyMpvTrackSnapshot(snapshot: MpvTrackSnapshot) {
     val switchPending = pendingEngineSwitchTrackPreference
         ?.takeIf { it.streamUrl == currentStreamUrl && it.sourceEngine == InternalPlayerEngine.EXOPLAYER }
-    logSwitchTrace(
-        stage = "mpv-snapshot-read",
-        message = "switchPending=${switchPending != null} audioCount=${snapshot.audioTracks.size} " +
+    logSwitchTrace(stage = "mpv-snapshot-read") {
+        "switchPending=${switchPending != null} audioCount=${snapshot.audioTracks.size} " +
             "subtitleCount=${snapshot.subtitleTracks.size} " +
             "selectedAudioId=${snapshot.audioTracks.firstOrNull { it.isSelected }?.id} " +
             "selectedSubtitleId=${snapshot.subtitleTracks.firstOrNull { it.isSelected }?.id}"
-    )
+    }
 
     val audioTracks = snapshot.audioTracks
         .mapIndexed { index, track ->
@@ -346,12 +392,11 @@ private fun PlayerRuntimeController.applyMpvTrackSnapshot(snapshot: MpvTrackSnap
     val selectedSubtitleIndex = internalSubtitleTracks.indexOfFirst { it.isSelected }
     val selectedExternalSubtitleTrack = snapshot.subtitleTracks.firstOrNull { it.isExternal && it.isSelected }
     val selectedExternalSubtitle = selectedExternalSubtitleTrack != null
-    logSwitchTrace(
-        stage = "mpv-snapshot-mapped",
-        message = "selectedAudioIndex=$selectedAudioIndex selectedSubtitleIndex=$selectedSubtitleIndex " +
+    logSwitchTrace(stage = "mpv-snapshot-mapped") {
+        "selectedAudioIndex=$selectedAudioIndex selectedSubtitleIndex=$selectedSubtitleIndex " +
             "selectedExternalSubtitle=${selectedExternalSubtitleTrack?.id ?: "none"} " +
             "mappedInternalSubtitleCount=${internalSubtitleTracks.size}"
-    )
+    }
 
     if (internalSubtitleTracks.isNotEmpty() || hasRenderedFirstFrame) {
         hasScannedTextTracksOnce = true
@@ -400,12 +445,11 @@ private fun PlayerRuntimeController.applyMpvTrackSnapshot(snapshot: MpvTrackSnap
         subtitleTracks = internalSubtitleTracks
     )
     applyLosslessAudioDefaultIfUnset(audioTracks)
-    logSwitchTrace(
-        stage = "mpv-snapshot-after-restore",
-        message = "uiAudioIndex=${_uiState.value.selectedAudioTrackIndex} " +
+    logSwitchTrace(stage = "mpv-snapshot-after-restore") {
+        "uiAudioIndex=${_uiState.value.selectedAudioTrackIndex} " +
             "uiSubtitleIndex=${_uiState.value.selectedSubtitleTrackIndex} " +
             "uiAddonSelected=${_uiState.value.selectedAddonSubtitle?.let { "${it.lang}/${it.addonName}/${it.id}" } ?: "none"}"
-    )
+    }
 }
 
 private fun PlayerRuntimeController.performPendingMpvHardRestartIfNeeded(view: NuvioMpvSurfaceView): Boolean {

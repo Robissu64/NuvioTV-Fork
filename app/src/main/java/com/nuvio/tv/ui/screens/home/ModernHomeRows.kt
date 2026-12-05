@@ -687,7 +687,7 @@ internal fun ModernRowSection(
                     if (widthPx <= 0 || heightPx <= 0) return
                     cacheKey = continueWatchingImageCacheKey(model, widthPx, heightPx, blur)
                 } else {
-                    val url = item.imageUrl ?: return
+                    val url = item.restingCardImageUrl(useLandscapePosters) ?: return
                     val (w, h) = requestSizePx(item)
                     widthPx = w
                     heightPx = h
@@ -1129,18 +1129,17 @@ private fun ModernCarouselCard(
         with(density) { cardHeight.roundToPx() }.coerceAtLeast(1)
     }
 
-    val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
-    val imageModel = remember(context, imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
+    // Key must equal the row/vertical prefetch keys ("${url}_${w}x${h}") so prefetched bitmaps
+    // are hit. The old "_v$revalidationKey" suffix only mattered for StaleWhileRevalidateCacheStrategy,
+    // which is not installed (NuvioApplication uses CacheControlCacheStrategy); restore it if that changes.
+    val imageModel = remember(context, imageUrl, requestWidthPx, requestHeightPx) {
         imageUrl?.let {
-            val builder = ImageRequest.Builder(context)
+            ImageRequest.Builder(context)
                 .data(it)
                 .crossfade(false)
-                .memoryCacheKey("${it}_${requestWidthPx}x${requestHeightPx}_v$revalidationKey")
+                .memoryCacheKey("${it}_${requestWidthPx}x${requestHeightPx}")
                 .size(width = requestWidthPx, height = requestHeightPx)
-            if (revalidationKey > 0) {
-                builder.placeholderMemoryCacheKey("${it}_${requestWidthPx}x${requestHeightPx}_v${revalidationKey - 1}")
-            }
-            builder.build()
+                .build()
         }
     }
     val logoHeight = cardHeight * 0.34f

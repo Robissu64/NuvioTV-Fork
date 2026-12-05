@@ -380,8 +380,7 @@ internal fun PlayerRuntimeController.initializePlayer(
             // stream - a leaked value would commit the *new* episode to the old
             // preview position on the next gesture.
             pendingPreviewSeekExpiryJob?.cancel()
-            pendingPreviewSeekPosition = null
-            _uiState.update { it.copy(pendingPreviewSeekPosition = null, previewThumbPositionMs = null) }
+            setScrubPreview(pendingMs = null, thumbMs = null)
             // Audio review F8: fresh stream, fresh output-mode state; the F9
             // listener re-derives it at AudioTrack init.
             isAudioOutputBypassing = false

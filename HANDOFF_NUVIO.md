@@ -1,5 +1,15 @@
 # Handoff Nuvio — 04/10/2026
 
+## V2.0 (1377) — desempenho, 05/12/2026 (Claude Code)
+
+- Medido na TV (TCL, 4 núcleos ARM32, 2,7 GB): navegação na tela inicial com 36% de frames travados (p90 150 ms), abertura 1,65 s, PSS 288 MB.
+- Maior causa isolada: o app instalado por ADB não era pré-compilado (a TV só compila no ocioso). `nuvio_fast.sh` agora roda `cmd package compile -m speed-profile -f` após instalar. Só isso: 0,89 s de abertura e 18% de jank.
+- R8 no tvTest (`-PnuvioTvTestR8=true`, padrão no `nuvio_fast.sh`; `--quick` desliga): dex 120 MB → 32 MB, PSS ~140 MB. Regras novas em `proguard-rules.pro` e `ffmpeg-decoder-downmix/consumer-rules.pro` (JNI do decoder). O mapping vai compactado ao lado do APK em Deliverables.
+- Código: removida a varredura de diretórios de cache no início (~0,9 s de CPU), JankStats e logs de depuração só com `setprop log.tag.NuvioJank D` / `NuvioCache D`, chave de configuração de fontes e preferências de debrid memoizadas, caches TMDB limitados (LRU) e `onTrimMemory` (UI_HIDDEN só solta janelas de prefetch; scrapes/TMDB só sob pressão real), shadow copy do DataStore atômica e sem cópias repetidas, tela inicial sem recompor o corpo inteiro a cada tecla, cache de imagens com chave por tamanho, `recompositionHighlighter` sem custo quando desligado, scrub do player sem recompor o PlayerScreen inteiro, MPV atualiza faixas só quando algo mudou, laços pausados em segundo plano. Nada no caminho de áudio mudou.
+- Build local: lint-vital fora do loop (~80 s), Gradle paralelo + cache. Incremental ~50–70 s sem R8; com R8 ~2–3 min a mais.
+- Resultado na TV (1376, mesmas mudanças antes das correções da revisão): abertura 0,54 s, 15% de jank, p90 20 ms, PSS 147 MB.
+- Testes unitários: 36 falhas já existentes antes da V2.0 (as mesmas 36 no commit 0606209); 5 arquivos de teste antigos não compilam (Trailer, BluetoothAudioRoute, SearchViewModelSuggestions, CatalogRepositoryMalformedEntry, StreamRepositoryPluginIsolation).
+
 ## V1.9 (1375) — legendas: busca online, arquivos da TV/pendrive e celular, 04/12/2026 (Claude Code)
 
 - Inclui também a correção da V1.8.2 (1374, feita em outra sessão e ainda não commitada no `nuvio-test`): o `PlayerScreen` deriva só `isLive` do `playbackTimeline` (`derivedStateOf`) em vez de ler `.value` na composição, o que recompunha a tela inteira a cada tick de 500 ms.

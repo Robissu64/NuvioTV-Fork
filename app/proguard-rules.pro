@@ -151,3 +151,26 @@
 -keepclassmembers class com.fasterxml.jackson.** { *; }
 -dontwarn java.beans.ConstructorProperties
 -dontwarn java.beans.Transient
+
+# ── V2.0: rules needed once R8 runs on fork code (tvTest -PnuvioTvTestR8, release) ──
+# nextlib-mediainfo (local AAR, empty consumer rules): libmediainfo.so looks up
+# MediaInfoBuilder and calls its private on*Found/onError callbacks through
+# GetMethodID. Renamed or removed callbacks abort the process in native code.
+-keep class io.github.anilbeesetti.nextlib.mediainfo.** { *; }
+
+# Gson-persisted classes outside the kept packages. Their JSON already on the TV
+# uses the real field names, so the fields must never be renamed.
+-keep class com.nuvio.tv.core.sync.PendingProgressUpsert { <fields>; }
+-keep class com.nuvio.tv.core.sync.PendingWatchedUpsert { <fields>; }
+-keep class com.nuvio.tv.data.local.CachedNextUpItem { <fields>; }
+-keep class com.nuvio.tv.data.local.CachedInProgressItem { <fields>; }
+
+# Online subtitle search/sources (org.json and string-keyed DataStore today, no
+# reflection found). Kept as a precaution for the first R8 runs on this code.
+-keep class com.nuvio.tv.core.subtitles.** { *; }
+
+# DoviBridge JNI (only built with DOVI_NATIVE_ENABLED): Java_ symbol names need the
+# class and native method names. The default rule covers it; pinned explicitly.
+-keepclasseswithmembernames,includedescriptorclasses class com.nuvio.tv.core.player.DoviBridge {
+    native <methods>;
+}

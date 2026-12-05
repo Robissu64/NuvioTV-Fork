@@ -524,6 +524,18 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * V2.0: cheap change signal for the per-tick track refresh (3 property reads instead
+     * of the ~10 per track readTrackSnapshot makes). Null when not initialized.
+     */
+    fun readTrackChangeSignature(): String? {
+        if (!initialized) return null
+        return runCatching {
+            val count = mpv.getPropertyInt("track-list/count") ?: 0
+            "$count|${mpv.getPropertyString("aid")}|${mpv.getPropertyString("sid")}"
+        }.getOrNull()
+    }
+
     fun readTrackSnapshot(): MpvTrackSnapshot {
         if (!initialized) return MpvTrackSnapshot(emptyList(), emptyList())
         val trackCount = runCatching { mpv.getPropertyInt("track-list/count") ?: 0 }

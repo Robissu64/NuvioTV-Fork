@@ -10,6 +10,7 @@ import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.CollectionFolder
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.domain.model.isPlaceholder
 import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import com.nuvio.tv.ui.util.localizedContentType
@@ -280,6 +281,23 @@ internal fun ModernCarouselItem.catalogCardRequestMetrics(
         base.height * (16f / 9f)
     }
     return base.copy(width = maxOf(base.width, expandedWidth))
+}
+
+/**
+ * The URL ModernCarouselCard requests for a non-CW item at rest (not backdrop-expanded).
+ * Mirrors the card's own selection, including the frozen landscape backdrop, so the
+ * poster prefetchers warm the exact memory-cache entry the card reads.
+ */
+internal fun ModernCarouselItem.restingCardImageUrl(useLandscapePosters: Boolean): String? {
+    val folder = payload as? ModernPayload.CollectionFolder
+    return when {
+        useLandscapePosters && folder == null ->
+            heroPreview.frozenBackdropUrl?.takeIf { !it.isPlaceholder() }
+                ?: heroPreview.backdrop?.takeIf { !it.isPlaceholder() }
+                ?: heroPreview.poster
+        folder != null && !folder.coverEmoji.isNullOrBlank() -> imageUrl
+        else -> imageUrl ?: heroPreview.poster ?: heroPreview.backdrop
+    }
 }
 
 

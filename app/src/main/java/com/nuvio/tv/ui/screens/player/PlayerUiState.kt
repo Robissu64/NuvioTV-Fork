@@ -77,8 +77,6 @@ data class PlayerUiState(
     val castMembers: List<MetaCastMember> = emptyList(),
     val showControls: Boolean = true,
     val showSeekOverlay: Boolean = false,
-    val pendingPreviewSeekPosition: Long? = null,
-    val previewThumbPositionMs: Long? = null,
     val playbackSpeed: Float = 1f,
     val loadingOverlayEnabled: Boolean = true,
     val showPlayerLoadingStatus: Boolean = false,
@@ -258,6 +256,16 @@ data class PlaybackTimelineState(
     val isLive: Boolean = false,
     /** Wall-clock time spent playing the current live stream. */
     val watchedDurationMs: Long = 0L
+)
+
+/**
+ * V2.0: held-key scrub preview, kept out of PlayerUiState so each key repeat does not
+ * recompose the whole PlayerScreen. [pendingMs] is the uncommitted preview target;
+ * [thumbMs] drives the seek-thumbnail pane (it lingers after commit).
+ */
+data class ScrubPreviewState(
+    val pendingMs: Long? = null,
+    val thumbMs: Long? = null
 )
 
 data class TrackInfo(

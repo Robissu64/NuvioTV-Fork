@@ -44,7 +44,7 @@ import com.nuvio.tv.core.player.thumbnail.SeekThumbnails
 private const val PREVIEW_THUMB_LINGER_MS = 3_000L
 
 /**
- * T-series Build 6: seek-thumbnail pane. Shows the previewed position (previewThumbPositionMs),
+ * T-series Build 6: seek-thumbnail pane. Shows the previewed position (ScrubPreviewState.thumbMs),
  * held ~PREVIEW_THUMB_LINGER_MS after the last preview input so a settled frame stays visible and
  * sharpens, then auto-dismisses. Pure local lookup - memory hit shows
  * immediately, async disk hits arrive via SeekThumbnails.tick, a true miss renders nothing
@@ -58,17 +58,18 @@ private const val PREVIEW_THUMB_LINGER_MS = 3_000L
  */
 @Composable
 fun SeekThumbnailOverlayHost(
-    uiState: PlayerUiState,
     viewModel: PlayerViewModel,
     modifier: Modifier = Modifier
 ) {
     // Composable reads first (consistent call order), then early returns.
     val timeline by viewModel.playbackTimeline.collectAsState()
+    // V2.0: collected here, not in PlayerScreen, so scrubbing recomposes only this pane.
+    val scrubPreview by viewModel.scrubPreview.collectAsState()
     val tick by SeekThumbnails.tick
     // Hold the last previewed position for a short window so a settled preview stays visible
     // (and sharpens via tick) after commit, then auto-dismisses after PREVIEW_THUMB_LINGER_MS
-    // of no input. Abandoned previews null previewThumbPositionMs upstream -> immediate hide.
-    val requestedPositionMs = uiState.previewThumbPositionMs
+    // of no input. Abandoned previews null thumbMs upstream -> immediate hide.
+    val requestedPositionMs = scrubPreview.thumbMs
     var shownPositionMs by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(requestedPositionMs) {
         val req = requestedPositionMs

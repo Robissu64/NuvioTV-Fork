@@ -72,8 +72,8 @@ internal fun PostPlayRecommendationUiState.returnToPlayer(): PostPlayRecommendat
     )
 }
 
-internal fun PlayerUiState.blocksPostPlayRecommendation(): Boolean {
-    return pendingPreviewSeekPosition != null ||
+internal fun PlayerUiState.blocksPostPlayRecommendation(hasPendingPreviewSeek: Boolean): Boolean {
+    return hasPendingPreviewSeek ||
         showPauseOverlay ||
         showStreamInfoOverlay ||
         showEpisodesPanel ||

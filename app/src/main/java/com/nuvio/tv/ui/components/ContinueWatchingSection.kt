@@ -48,7 +48,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -731,33 +731,43 @@ fun ContinueWatchingCard(
                         contentDescription = titleText,
                         modifier = Modifier
                             .fillMaxSize()
+                            // Auto, not Offscreen: image plus one SrcOver gradient at alpha 1 gives
+                            // the same pixels without a per-card offscreen buffer.
                             .graphicsLayer {
                                 compositingStrategy =
-                                    CompositingStrategy.Offscreen
+                                    CompositingStrategy.Auto
                             }
                             .clip(cwClipShape)
 
                             // Gradient overlay for text legibility, only needed when text sits on the artwork.
-                            .drawWithContent {
-                                drawContent()
-                                if (textBelowArtwork) return@drawWithContent
-
+                            // Built once per size in drawWithCache instead of on every draw.
+                            .drawWithCache {
                                 val startYPos = size.height * 0.45f
-                                val gradient = Brush.verticalGradient(
-                                    colorStops = arrayOf(
-                                        0.0f to Color.Transparent,
-                                        0.6f to bgColor.copy(alpha = 0.7f),
-                                        1.0f to bgColor.copy(alpha = 0.95f)
-                                    ),
-                                    startY = startYPos,
-                                    endY = size.height
-                                )
-
-                                drawRect(
-                                    brush = gradient,
-                                    topLeft = Offset(-2f, startYPos),
-                                    size = Size(size.width + 4f, (size.height - startYPos) + 4f)
-                                )
+                                val gradient = if (textBelowArtwork) {
+                                    null
+                                } else {
+                                    Brush.verticalGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to Color.Transparent,
+                                            0.6f to bgColor.copy(alpha = 0.7f),
+                                            1.0f to bgColor.copy(alpha = 0.95f)
+                                        ),
+                                        startY = startYPos,
+                                        endY = size.height
+                                    )
+                                }
+                                val gradientTopLeft = Offset(-2f, startYPos)
+                                val gradientSize = Size(size.width + 4f, (size.height - startYPos) + 4f)
+                                onDrawWithContent {
+                                    drawContent()
+                                    if (gradient != null) {
+                                        drawRect(
+                                            brush = gradient,
+                                            topLeft = gradientTopLeft,
+                                            size = gradientSize
+                                        )
+                                    }
+                                }
                             },
                         placeholder = backgroundPainter,
                         error = backgroundPainter,

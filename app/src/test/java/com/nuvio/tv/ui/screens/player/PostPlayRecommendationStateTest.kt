@@ -66,12 +66,11 @@ class PostPlayRecommendationStateTest {
 
     @Test
     fun `active seek preview blocks the recommendation until release`() {
-        val seeking = PlayerUiState(pendingPreviewSeekPosition = 95_000L)
+        // V2.0: the scrub preview lives in its own StateFlow, so the caller passes whether one is pending.
+        val state = PlayerUiState()
 
-        assertTrue(seeking.blocksPostPlayRecommendation())
-        assertFalse(
-            seeking.copy(pendingPreviewSeekPosition = null).blocksPostPlayRecommendation()
-        )
+        assertTrue(state.blocksPostPlayRecommendation(hasPendingPreviewSeek = true))
+        assertFalse(state.blocksPostPlayRecommendation(hasPendingPreviewSeek = false))
     }
 
     @Test

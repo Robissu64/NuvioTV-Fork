@@ -15,10 +15,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.io.File
@@ -70,6 +72,10 @@ class ProfileDataStoreFactory @Inject constructor(
         "profile_settings",
         "torrent_settings"
     )
+
+    // One monitor per DataStore file so overlapping shadow copies never write
+    // the same .bak.tmp at once.
+    private val shadowCopyLocks = ConcurrentHashMap<String, Any>()
 
     /** Set of DataStore file names that were reset due to corruption during this session. */
     val corruptedFileNames: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -179,15 +185,41 @@ class ProfileDataStoreFactory @Inject constructor(
         return scoped
     }
 
-    internal fun writeShadowCopy(fileName: String, preferences: Preferences) {
-        val sourceFile = File(File(context.filesDir, "datastore"), "$fileName.preferences_pb")
-        val backupFile = File(File(context.filesDir, "datastore"), "$fileName.preferences_pb.bak")
-        try {
-            if (sourceFile.exists() && sourceFile.length() > 0) {
-                sourceFile.copyTo(backupFile, overwrite = true)
+    /**
+     * Copies the live preferences file to its .bak. The copy goes to .bak.tmp
+     * first and is then renamed, so a crash or an overlapping copy can never
+     * leave a torn .bak behind. With [skipIfUpToDate] (startup path) the copy is
+     * skipped when the .bak already holds exactly the source's bytes (the files are
+     * a few KB); edit-triggered copies always copy because the content changed.
+     */
+    internal fun writeShadowCopy(
+        fileName: String,
+        preferences: Preferences,
+        skipIfUpToDate: Boolean = false
+    ) {
+        val dataStoreDir = File(context.filesDir, "datastore")
+        val sourceFile = File(dataStoreDir, "$fileName.preferences_pb")
+        val backupFile = File(dataStoreDir, "$fileName.preferences_pb.bak")
+        val tmpFile = File(dataStoreDir, "$fileName.preferences_pb.bak.tmp")
+        synchronized(shadowCopyLocks.getOrPut(fileName) { Any() }) {
+            try {
+                val sourceLength = sourceFile.length()
+                if (!sourceFile.exists() || sourceLength <= 0L) return
+                if (skipIfUpToDate &&
+                    backupFile.length() == sourceLength &&
+                    backupFile.readBytes().contentEquals(sourceFile.readBytes())
+                ) {
+                    return
+                }
+                sourceFile.copyTo(tmpFile, overwrite = true)
+                if (!tmpFile.renameTo(backupFile)) {
+                    tmpFile.delete()
+                    Log.w("ProfileDataStoreFactory", "Failed to move shadow copy into place for $fileName")
+                }
+            } catch (e: Exception) {
+                tmpFile.delete()
+                Log.w("ProfileDataStoreFactory", "Failed to write shadow copy for $fileName: ${e.message}")
             }
-        } catch (e: Exception) {
-            Log.w("ProfileDataStoreFactory", "Failed to write shadow copy for $fileName: ${e.message}")
         }
     }
 
@@ -223,32 +255,57 @@ private class ShadowCopyDataStore(
     private val factory: ProfileDataStoreFactory
 ) : DataStore<Preferences> {
 
-    @Volatile
-    private var shadowWritten = false
+    // V2.0: single-flight. Set before launching so concurrent .data accesses
+    // (dozens at startup) start one startup copy, and stay set for empty
+    // stores, which have nothing to back up (later edits copy via updateData).
+    private val startupCopyScheduled = AtomicBoolean(false)
+
+    // V2.0: coalesces edit-triggered copies; a burst of edits within the
+    // debounce window produces one copy of the final file.
+    private val editCopyPending = AtomicBoolean(false)
 
     override val data: kotlinx.coroutines.flow.Flow<Preferences>
         get() = delegate.data.also {
-            if (!shadowWritten) {
+            if (startupCopyScheduled.compareAndSet(false, true)) {
                 scope.launch(Dispatchers.IO) {
                     try {
                         val prefs = delegate.data.first()
                         if (prefs != emptyPreferences()) {
-                            factory.writeShadowCopy(fileName, prefs)
-                            shadowWritten = true
+                            factory.writeShadowCopy(fileName, prefs, skipIfUpToDate = true)
                         }
-                    } catch (_: Exception) { }
+                    } catch (_: Exception) {
+                        // Read failed: allow a later access to retry, as before.
+                        startupCopyScheduled.set(false)
+                    }
                 }
             }
         }
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
-        val result = delegate.updateData(transform)
-        scope.launch(Dispatchers.IO) {
-            try {
-                factory.writeShadowCopy(fileName, result)
-                shadowWritten = true
-            } catch (_: Exception) { }
+        var before: Preferences? = null
+        val result = delegate.updateData { current ->
+            before = current
+            transform(current)
+        }
+        // DataStore skips the disk write when the transform returns equal data,
+        // so a no-op edit leaves the file (and its backup) unchanged.
+        if (result != before && editCopyPending.compareAndSet(false, true)) {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    delay(SHADOW_COPY_DEBOUNCE_MS)
+                    // Clear before copying: an edit landing during the copy
+                    // schedules another one, so the final state is always backed up.
+                    editCopyPending.set(false)
+                    factory.writeShadowCopy(fileName, result)
+                } catch (_: Exception) {
+                    editCopyPending.set(false)
+                }
+            }
         }
         return result
+    }
+
+    private companion object {
+        const val SHADOW_COPY_DEBOUNCE_MS = 2_000L
     }
 }

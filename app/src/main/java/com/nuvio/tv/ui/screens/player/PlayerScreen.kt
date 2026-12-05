@@ -108,6 +108,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -1214,7 +1215,7 @@ fun PlayerScreen(
             }
         }
         // T-series Build 3: seek-thumbnail pane (renders only during held-key preview seek).
-        SeekThumbnailOverlayHost(uiState = uiState, viewModel = viewModel, modifier = Modifier.zIndex(2.65f))
+        SeekThumbnailOverlayHost(viewModel = viewModel, modifier = Modifier.zIndex(2.65f))
 
         PlaybackStatsOverlay(
             visible = uiState.showPlaybackStatsOverlay && uiState.error == null,
@@ -1263,7 +1264,9 @@ fun PlayerScreen(
         // PlayerControlsOverlay measures the exact clearance (flat AND letterbox-aware)
         // and reports it here; 148.dp is a safe flat-case default for the first frame
         // before measurement arrives.
-        val skipButtonBottomPadding by animateDpAsState(
+        // V2.0: kept as State and read in the offset lambda (layout phase) so the lift
+        // animation does not recompose the whole PlayerScreen on every frame.
+        val skipButtonBottomPadding = animateDpAsState(
             targetValue = if (uiState.showControls) controlsSkipAnchor else 30.dp,
             animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.fast),
             label = "skipButtonBottomPadding"
@@ -1312,7 +1315,8 @@ fun PlayerScreen(
             },
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = NuvioTheme.spacing.xxl, bottom = skipButtonBottomPadding)
+                .padding(start = NuvioTheme.spacing.xxl)
+                .offset { IntOffset(0, -skipButtonBottomPadding.value.roundToPx()) }
                 .zIndex(2.1f)
         )
         PostPlayOverlay(

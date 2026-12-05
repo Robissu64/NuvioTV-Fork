@@ -197,7 +197,7 @@ internal fun ModernHomeRowsList(
                             val item = row.items.list[i]
                             // CW request parity is not reproducible here (see ModernHomeRows) — skip.
                             if (item.payload is ModernPayload.ContinueWatching) continue
-                            val url = item.imageUrl ?: continue
+                            val url = item.restingCardImageUrl(useLandscapePosters) ?: continue
                             val metrics = item.catalogCardRequestMetrics(
                                 useLandscapePosters = useLandscapePosters,
                                 portraitCardWidth = portraitCatalogCardWidth,

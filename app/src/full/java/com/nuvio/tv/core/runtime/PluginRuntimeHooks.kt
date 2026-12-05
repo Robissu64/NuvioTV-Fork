@@ -55,9 +55,12 @@ object PluginRuntimeHooks {
                     .followRedirects(true)
                     .followSslRedirects(true)
                     .ignoreAllSSLErrors()
+                    // V2.0: own directory. "http_cache" belongs to the main Retrofit
+                    // client's Cache (NetworkModule); OkHttp forbids two Cache
+                    // instances on one directory (shared journal gets corrupted).
                     .cache(Cache(
-                        directory = File(currentApp.cacheDir, "http_cache"),
-                        maxSize = 50L * 1024L * 1024L
+                        directory = File(currentApp.cacheDir, "cs_http_cache"),
+                        maxSize = 20L * 1024L * 1024L
                     ))
                     .build()
             } catch (e: Throwable) {

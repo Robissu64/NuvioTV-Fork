@@ -555,7 +555,9 @@ open class MainActivity : ComponentActivity() {
             }.collectAsState(initial = null)
             val discoverLocation = mainUiPrefs.discoverLocation
 
-            val uiScalePercent by com.nuvio.tv.data.local.UiScalePreference.flow(applicationContext).collectAsState(initial = 100)
+            val uiScalePercent by remember {
+                com.nuvio.tv.data.local.UiScalePreference.flow(applicationContext)
+            }.collectAsState(initial = 100)
             NuvioTheme(
                 appTheme = mainUiPrefs.theme,
                 appFont = mainUiPrefs.font,
@@ -1094,12 +1096,16 @@ open class MainActivity : ComponentActivity() {
             }
         }
 
-        jankStats = JankStats.createAndTrack(window) { frameData ->
-            if (frameData.isJank) {
-                Log.w(
-                    "JankStats",
-                    "JANK: ${frameData.frameDurationUiNanos / 1_000_000}ms | states: ${frameData.states}"
-                )
+        // Off by default: enable with `adb shell setprop log.tag.NuvioJank D`, then restart the app.
+        // onResume/onPause already skip the toggle when jankStats is not initialized.
+        if (Log.isLoggable("NuvioJank", Log.DEBUG)) {
+            jankStats = JankStats.createAndTrack(window) { frameData ->
+                if (frameData.isJank) {
+                    Log.w(
+                        "JankStats",
+                        "JANK: ${frameData.frameDurationUiNanos / 1_000_000}ms | states: ${frameData.states}"
+                    )
+                }
             }
         }
     }

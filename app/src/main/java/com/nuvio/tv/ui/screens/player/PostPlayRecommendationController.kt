@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -116,8 +117,13 @@ internal class PostPlayRecommendationController(
             combine(
                 playbackController.uiState,
                 playbackController.playbackTimeline,
-                playerSettingsDataStore.playerSettings
-            ) { playerState, timeline, playerSettings ->
+                playerSettingsDataStore.playerSettings,
+                // V2.0: the scrub preview moved out of PlayerUiState; an active scrub
+                // must still block post-play / auto-next.
+                playbackController.scrubPreview
+                    .map { it.pendingMs != null }
+                    .distinctUntilChanged()
+            ) { playerState, timeline, playerSettings, hasPendingPreviewSeek ->
                 PlaybackSnapshot(
                     identity = PlaybackIdentity(
                         contentType = playerState.contentType?.trim()?.lowercase(),
@@ -132,7 +138,7 @@ internal class PostPlayRecommendationController(
                     isNextEpisodeMetadataResolved = playerState.isNextEpisodeMetadataResolved,
                     nextEpisodeHasAired = playerState.nextEpisode?.hasAired,
                     hasError = !playerState.error.isNullOrBlank(),
-                    hasBlockingInteraction = playerState.blocksPostPlayRecommendation(),
+                    hasBlockingInteraction = playerState.blocksPostPlayRecommendation(hasPendingPreviewSeek),
                     playbackEnded = playerState.playbackEnded,
                     positionMs = timeline.currentPosition,
                     durationMs = timeline.duration,

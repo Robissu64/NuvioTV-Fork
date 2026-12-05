@@ -7,14 +7,20 @@ import com.google.gson.reflect.TypeToken
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
 import com.nuvio.tv.data.local.LayoutPreferenceDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -50,6 +56,14 @@ class AddonHealthStore @Inject constructor(
     private val lastFastSuccessAtMs = ConcurrentHashMap<String, Long>()
     private val recordsKey = stringPreferencesKey("health_records")
     private val recordMapType = object : TypeToken<Map<String, HealthRecord>>() {}.type
+
+    // V2.0: the enabled flag is held hot instead of re-reading DataStore with
+    // .first() on every recorded request. Null until the first value loads;
+    // record() falls back to .first() in that short window. This singleton
+    // owns the scope (no application scope is injected here).
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val enabledState: StateFlow<Boolean?> =
+        layoutPreferenceDataStore.addonHealthEnabled.stateIn<Boolean?>(scope, SharingStarted.Eagerly, null)
 
     private fun effectiveProfileId(): Int {
         val active = profileManager.activeProfile
@@ -94,7 +108,8 @@ class AddonHealthStore @Inject constructor(
 
     /** Record one request outcome against [key]. Never throws. */
     suspend fun record(key: String, outcome: HealthOutcome, latencyMs: Long) {
-        if (!layoutPreferenceDataStore.addonHealthEnabled.first()) return
+        val enabled = enabledState.value ?: layoutPreferenceDataStore.addonHealthEnabled.first()
+        if (!enabled) return
         val now = System.currentTimeMillis()
         if (outcome == HealthOutcome.SUCCESS) {
             val slow = if (key.startsWith(METADATA_PREFIX)) {

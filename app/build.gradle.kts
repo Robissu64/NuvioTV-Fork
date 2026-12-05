@@ -84,6 +84,15 @@ val useLocalFfmpegDecoder = truthy(
 check(useLocalFfmpegDecoder) {
     "Center Test requires -PuseLocalFfmpegDecoder=true and rebuilt native FFmpeg. See CENTER-TEST-LEIA-ME.md."
 }
+// Opt-in R8 for tvTest (-PnuvioTvTestR8=true): for builds kept on the TV. Off by
+// default so the everyday unminified build stays fast.
+val nuvioTvTestR8 = providers.gradleProperty("nuvioTvTestR8").map { it.toBoolean() }.getOrElse(false)
+// Opt-in Compose/Perfetto runtime tracing on tvTest (-PnuvioTracing=true).
+val nuvioTracing = providers.gradleProperty("nuvioTracing").map { it.toBoolean() }.getOrElse(false)
+// Optional ABI limit for local builds, e.g. -PnuvioAbi=armeabi-v7a (comma-separated).
+val nuvioAbis = providers.gradleProperty("nuvioAbi").orNull
+    ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
+    ?: listOf("armeabi-v7a", "arm64-v8a")
 val releaseStoreFilePath = env("NUVIO_RELEASE_STORE_FILE")
     ?: localProperties.getProperty("NUVIO_RELEASE_STORE_FILE")
 val releaseKeyAliasValue = env("NUVIO_RELEASE_KEY_ALIAS")
@@ -219,6 +228,15 @@ android {
             matchingFallbacks += "debug"
             // CI never receives the persistent private key. Sign these APKs locally.
             signingConfig = null
+            // initWith(debug) copies no proguardFiles, so add them explicitly with R8.
+            isMinifyEnabled = nuvioTvTestR8
+            isShrinkResources = nuvioTvTestR8
+            if (nuvioTvTestR8) {
+                proguardFiles(
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro"
+                )
+            }
         }
         release {
             isMinifyEnabled = true
@@ -274,7 +292,7 @@ android {
         abi {
             isEnable = !buildingAppBundle
             reset()
-            include("armeabi-v7a", "arm64-v8a")
+            include(*nuvioAbis.toTypedArray())
             isUniversalApk = false
         }
     }
@@ -336,8 +354,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("tvTest")) { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(1375)
-            output.versionName.set("0.9.0-center-v1.9-subtitles")
+            output.versionCode.set(1377)
+            output.versionName.set("0.9.0-center-v2.0-perf")
         }
     }
 }
@@ -363,18 +381,20 @@ tasks.matching { it.name == "assembleFullDebug" }.configureEach {
 tasks.matching { it.name.contains("FullTvTest") }.configureEach {
     mustRunAfter("assembleFullDebug")
 }
-configurations.named("tvTestImplementation") {
-    extendsFrom(configurations.getByName("debugImplementation"))
-}
-configurations.named("tvTestRuntimeOnly") {
-    extendsFrom(configurations.getByName("debugRuntimeOnly"))
-}
+// tvTest does not inherit debugImplementation (ui-tooling, ui-test-manifest,
+// runtime-tracing): their startup initializers and Compose tracer cost the TV
+// for nothing. Tracing can be added back with -PnuvioTracing=true (see dependencies).
 
 
 composeCompiler {
-    // Enable Compose compiler metrics for performance analysis
-    metricsDestination = layout.buildDirectory.dir("compose_metrics")
-    reportsDestination = layout.buildDirectory.dir("compose_reports")
+    // Compose compiler metrics/reports cost compile time; opt in with -PcomposeReports.
+    if (providers.gradleProperty("composeReports").isPresent) {
+        metricsDestination = layout.buildDirectory.dir("compose_metrics")
+        reportsDestination = layout.buildDirectory.dir("compose_reports")
+    }
+    // Source information only feeds Layout Inspector, which cannot attach to these
+    // non-debuggable builds; it costs main-thread time in unminified tvTest.
+    includeSourceInformation.set(false)
     stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability_config.conf"))
 }
 
@@ -556,6 +576,9 @@ dependencies {
     // Performance profiling
     implementation("androidx.metrics:metrics-performance:1.0.0-rc01")  // JankStats
     debugImplementation("androidx.compose.runtime:runtime-tracing")
+    if (nuvioTracing) {
+        add("tvTestImplementation", "androidx.compose.runtime:runtime-tracing")
+    }
 
     add("fullImplementation", "org.webjars.npm:crypto-js:4.2.0")
 

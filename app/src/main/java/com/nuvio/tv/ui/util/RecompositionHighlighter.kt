@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.util
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -28,7 +29,13 @@ val LocalRecompositionHighlighterEnabled = compositionLocalOf { false }
  * the counter resets and the highlighter disappears.
  */
 @Stable
-fun Modifier.recompositionHighlighter(): Modifier = this.composed(inspectorInfo = debugInspectorInfo {
+// V2.0: read the switch at the call site so that, when it is off (always, outside debugging),
+// cards get a plain Modifier instead of a composed modifier with its own composition scope.
+@Composable
+fun Modifier.recompositionHighlighter(): Modifier =
+    if (LocalRecompositionHighlighterEnabled.current) recompositionHighlighterEnabled() else this
+
+private fun Modifier.recompositionHighlighterEnabled(): Modifier = this.composed(inspectorInfo = debugInspectorInfo {
     name = "recompositionHighlighter"
 }) {
     val enabled = LocalRecompositionHighlighterEnabled.current

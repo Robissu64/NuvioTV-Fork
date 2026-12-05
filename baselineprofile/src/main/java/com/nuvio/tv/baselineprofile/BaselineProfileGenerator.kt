@@ -2,6 +2,7 @@ package com.nuvio.tv.baselineprofile
 
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
@@ -21,7 +22,13 @@ class BaselineProfileGenerator {
 
     @Test
     fun generate() {
-        val targetPackage = "com.nuvio.tv.test"
+        // The baselineprofile plugin passes the tested variant's applicationId as
+        // androidx.benchmark.targetPackageName. Fail loudly rather than profile another app
+        // that happens to be installed (e.g. V1.2 under com.nuvio.tv.center).
+        val args = InstrumentationRegistry.getArguments()
+        val targetPackage = args.getString("androidx.benchmark.targetPackageName")
+            ?: args.getString("targetAppId")
+            ?: error("Target package not passed; run through :app:generateBaselineProfile")
         rule.collect(
             packageName = targetPackage,
             includeInStartupProfile = true

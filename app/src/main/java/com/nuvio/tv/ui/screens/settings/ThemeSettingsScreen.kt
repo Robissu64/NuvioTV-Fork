@@ -318,7 +318,9 @@ fun ThemeSettingsContent(
             ) {
                 val uiScaleContext = LocalContext.current
                 val uiScaleScope = rememberCoroutineScope()
-                val uiScalePercent by com.nuvio.tv.data.local.UiScalePreference.flow(uiScaleContext).collectAsState(initial = 100)
+                // Remember the Flow: a new instance per recomposition would restart the DataStore collector.
+                val uiScaleFlow = remember(uiScaleContext) { com.nuvio.tv.data.local.UiScalePreference.flow(uiScaleContext) }
+                val uiScalePercent by uiScaleFlow.collectAsState(initial = 100)
                 SliderSettingsItem(
                     icon = Icons.Default.AspectRatio,
                     title = stringResource(R.string.ui_scale_title),

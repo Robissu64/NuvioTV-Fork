@@ -442,6 +442,9 @@ class PlayerRuntimeController(
     internal var matRoutingAudioSink: com.nuvio.tv.diagnostics.MatRoutingAudioSink? = null
 
     internal var progressJob: Job? = null
+    // V2.0: the Exo progress loop was running when pauseForLifecycle stopped it;
+    // resumeForLifecycle restarts it so foreground behavior is unchanged.
+    internal var progressUpdatesStoppedForLifecycle: Boolean = false
     internal var vodTelemetryJob: Job? = null
     internal var firstFrameWatchdogJob: Job? = null
     internal var stallWatchdogJob: Job? = null
@@ -673,6 +676,10 @@ class PlayerRuntimeController(
     internal var mpvMediaLoadPrepared: Boolean = false
     internal var mpvTrackRefreshJob: Job? = null
     internal var mpvTrackRefreshInProgress: Boolean = false
+    // V2.0: last track-change signature seen by the MPV progress tick, and ticks since
+    // the last tick-driven refresh (see updateMpvAvailableTracksOnTick).
+    internal var lastMpvTrackSignature: String? = null
+    internal var mpvTrackTicksSinceRefresh: Int = 0
     internal var pendingMpvHardRestartOnNextAttach: Boolean = false
     internal var delayMpvResumeSeekUntilVideoTrack: Boolean = false
     internal var mpvDelayStartAfterAfrSwitch: Boolean = false
@@ -719,17 +726,21 @@ class PlayerRuntimeController(
     internal var externalAudioResolveJob: Job? = null
     internal var externalAudioSeekJob: Job? = null
     internal val subtitleDelayUs = AtomicLong(0L)
+    // V2.0: scrub preview lives in its own flow (not PlayerUiState) so a held seek key
+    // only recomposes the seek-thumbnail pane, not the whole PlayerScreen.
+    internal val _scrubPreview = MutableStateFlow(ScrubPreviewState())
+    val scrubPreview: StateFlow<ScrubPreviewState> = _scrubPreview.asStateFlow()
     internal var pendingPreviewSeekPosition: Long?
-        get() = _uiState.value.pendingPreviewSeekPosition
+        get() = _scrubPreview.value.pendingMs
         set(value) {
-            _uiState.update { state ->
-                if (state.pendingPreviewSeekPosition == value) {
-                    state
-                } else {
-                    state.copy(pendingPreviewSeekPosition = value)
-                }
+            _scrubPreview.update { state ->
+                if (state.pendingMs == value) state else state.copy(pendingMs = value)
             }
         }
+
+    internal fun setScrubPreview(pendingMs: Long?, thumbMs: Long?) {
+        _scrubPreview.value = ScrubPreviewState(pendingMs = pendingMs, thumbMs = thumbMs)
+    }
     // Seek review F3: auto-expire an uncommitted preview. The ACTION_UP commit is
     // swallowed when a panel (Still Watching / end-of-episode) opens mid-gesture,
     // and nothing else cleared the pending value - the timeline stayed pinned to
@@ -927,6 +938,18 @@ internal fun PlayerRuntimeController.beginSwitchTraceSession(
         stage = "session-begin",
         message = "reason=$reason sourceEngine=$currentInternalPlayerEngine targetEngine=$targetEngine"
     )
+}
+
+/**
+ * V2.0: lazy variant for hot paths (MPV snapshot, persisted-track restore). Inlined, so
+ * with SWITCH_TRACE_ENABLED = false the message is never built.
+ */
+internal inline fun PlayerRuntimeController.logSwitchTrace(
+    stage: String,
+    message: () -> String
+) {
+    if (!PlayerRuntimeController.SWITCH_TRACE_ENABLED) return
+    logSwitchTrace(stage = stage, message = message())
 }
 
 internal fun PlayerRuntimeController.logSwitchTrace(

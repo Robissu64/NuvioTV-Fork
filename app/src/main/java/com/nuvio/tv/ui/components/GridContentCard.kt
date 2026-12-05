@@ -185,17 +185,15 @@ fun GridContentCard(
                 val context = LocalContext.current
                 val bgCardColor = NuvioTheme.colors.BackgroundCard
                 val bgPainter = remember(bgCardColor) { androidx.compose.ui.graphics.painter.ColorPainter(bgCardColor) }
-                val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(item.poster)
-                val imageModel = remember(item.poster, requestWidthPx, requestHeightPx, revalidationKey) {
-                    val builder = ImageRequest.Builder(context)
+                // No "_v$revalidationKey" suffix: StaleWhileRevalidateCacheStrategy is not installed
+                // (see rememberImageRevalidationKey); restore the suffix if it ever is.
+                val imageModel = remember(item.poster, requestWidthPx, requestHeightPx) {
+                    ImageRequest.Builder(context)
                         .data(item.poster)
                         .crossfade(imageCrossfade)
                         .size(width = requestWidthPx, height = requestHeightPx)
-                        .memoryCacheKey("${item.poster}_${requestWidthPx}x${requestHeightPx}_v$revalidationKey")
-                    if (revalidationKey > 0) {
-                        builder.placeholderMemoryCacheKey("${item.poster}_${requestWidthPx}x${requestHeightPx}_v${revalidationKey - 1}")
-                    }
-                    builder.build()
+                        .memoryCacheKey("${item.poster}_${requestWidthPx}x${requestHeightPx}")
+                        .build()
                 }
                 if (item.poster.isNullOrBlank()) {
                     MonochromePosterPlaceholder()

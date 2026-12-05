@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.local
 
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -24,6 +25,7 @@ import com.nuvio.tv.domain.model.DebridStreamVisualTag
 import com.nuvio.tv.domain.model.normalizeDebridInstantPlaybackPreparationLimit
 import com.nuvio.tv.domain.model.normalizeDebridStreamMaxResults
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -60,8 +62,21 @@ class DebridSettingsDataStore @Inject constructor(
     private val streamNameTemplateKey = stringPreferencesKey("debrid_stream_name_template")
     private val streamDescriptionTemplateKey = stringPreferencesKey("debrid_stream_description_template")
 
+    private class SettingsMemo(val prefs: Preferences, val settings: DebridSettings)
+
+    // DataStore re-emits the same Preferences instance until the next write, and every scrape
+    // reads settings.first(); reuse the last mapping instead of rebuilding and re-parsing it.
+    @Volatile
+    private var settingsMemo: SettingsMemo? = null
+
+    private class StreamPreferencesMemo(val raw: String?, val parsed: DebridStreamPreferences?)
+
+    @Volatile
+    private var streamPreferencesMemo: StreamPreferencesMemo? = null
+
     val settings: Flow<DebridSettings> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
+            settingsMemo?.let { memo -> if (memo.prefs === prefs) return@map memo.settings }
             val storedStreamSortMode = enumValueOrDefault(
                 prefs[streamSortModeKey],
                 DebridStreamSortMode.DEFAULT
@@ -114,8 +129,8 @@ class DebridSettingsDataStore @Inject constructor(
                     ?: DebridStreamFormatterDefaults.NAME_TEMPLATE,
                 streamDescriptionTemplate = prefs[streamDescriptionTemplateKey]
                     ?: DebridStreamFormatterDefaults.DESCRIPTION_TEMPLATE
-            )
-        }
+            ).also { settingsMemo = SettingsMemo(prefs, it) }
+        }.distinctUntilChanged()
     }
 
     suspend fun setEnabled(enabled: Boolean) {
@@ -321,9 +336,13 @@ class DebridSettingsDataStore @Inject constructor(
     }
 
     private fun parseStreamPreferences(value: String?): DebridStreamPreferences? {
-        return runCatching {
+        // The result depends only on the raw JSON, so the last parse can be reused.
+        streamPreferencesMemo?.let { memo -> if (memo.raw == value) return memo.parsed }
+        val parsed = runCatching {
             gson.fromJson(value, DebridStreamPreferences::class.java)?.normalized()?.migratedToTrashDefaults()
         }.getOrNull()
+        streamPreferencesMemo = StreamPreferencesMemo(value, parsed)
+        return parsed
     }
 
     private fun currentStreamPreferences(value: String?): DebridStreamPreferences {

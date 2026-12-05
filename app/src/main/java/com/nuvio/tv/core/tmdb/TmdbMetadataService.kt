@@ -45,6 +45,33 @@ private const val TMDB_TRAILER_FALLBACK_LANGUAGE = "en-US"
 private const val TMDB_SEASON_REQUEST_CONCURRENCY = 4
 private val YOUTUBE_VIDEO_ID_REGEX = Regex("^[a-zA-Z0-9_-]{11}$")
 
+/**
+ * V2.0: small thread-safe access-order LRU for the service's value caches,
+ * which used to be unbounded ConcurrentHashMaps living for the whole process
+ * (same shape as MetaRepositoryImpl.BoundedMetaCache, without a TTL because
+ * these entries never expired before either).
+ */
+private class TmdbLruCache<K : Any, V : Any>(private val maxEntries: Int) {
+    private val map = object : LinkedHashMap<K, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>): Boolean {
+            return size > maxEntries
+        }
+    }
+
+    @Synchronized
+    operator fun get(key: K): V? = map[key]
+
+    @Synchronized
+    operator fun set(key: K, value: V) {
+        map[key] = value
+    }
+
+    @Synchronized
+    fun clear() {
+        map.clear()
+    }
+}
+
 @Singleton
 class TmdbMetadataService(
     private val tmdbApi: TmdbApi,
@@ -53,18 +80,38 @@ class TmdbMetadataService(
     @Inject
     constructor(tmdbApi: TmdbApi) : this(tmdbApi, Dispatchers.IO)
 
-    // In-memory caches
-    private val enrichmentCache = ConcurrentHashMap<String, TmdbEnrichment>()
-    private val episodeCache = ConcurrentHashMap<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>()
+    // In-memory caches. Value caches are bounded LRUs; the *InFlight maps stay
+    // unbounded ConcurrentHashMaps because evicting one would break single-flight.
+    private val enrichmentCache = TmdbLruCache<String, TmdbEnrichment>(150)
+    private val episodeCache = TmdbLruCache<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>(30)
     private val enrichmentInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbEnrichment?>>()
-    private val posterArtCache = ConcurrentHashMap<String, TmdbPosterArt>()
+    // Large enough for MDBList library hydration (hundreds of posters); entries are ~1 KB.
+    private val posterArtCache = TmdbLruCache<String, TmdbPosterArt>(1500)
     private val posterArtInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbPosterArt?>>()
     private val episodeInFlight = ConcurrentHashMap<String, CompletableDeferred<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>>()
-    private val personCache = ConcurrentHashMap<String, PersonDetail>()
-    private val moreLikeThisCache = ConcurrentHashMap<String, List<MetaPreview>>()
-    private val entityHeaderCache = ConcurrentHashMap<String, TmdbEntityHeader>()
-    private val entityRailCache = ConcurrentHashMap<String, List<MetaPreview>>()
-    private val entityBrowseCache = ConcurrentHashMap<String, TmdbEntityBrowseData>()
+    private val personCache = TmdbLruCache<String, PersonDetail>(50)
+    private val moreLikeThisCache = TmdbLruCache<String, List<MetaPreview>>(30)
+    private val entityHeaderCache = TmdbLruCache<String, TmdbEntityHeader>(50)
+    private val entityRailCache = TmdbLruCache<String, List<MetaPreview>>(50)
+    private val entityBrowseCache = TmdbLruCache<String, TmdbEntityBrowseData>(30)
+    private val collectionCache = TmdbLruCache<String, TmdbMovieCollection>(30)
+
+    /**
+     * V2.0: drop every cached value (memory-pressure callback). In-flight
+     * requests are left alone; anything dropped is refetched on next use,
+     * usually from the OkHttp disk cache.
+     */
+    fun trim() {
+        enrichmentCache.clear()
+        episodeCache.clear()
+        posterArtCache.clear()
+        personCache.clear()
+        moreLikeThisCache.clear()
+        entityHeaderCache.clear()
+        entityRailCache.clear()
+        entityBrowseCache.clear()
+        collectionCache.clear()
+    }
 
     suspend fun fetchEnrichment(
         tmdbId: String,
@@ -839,8 +886,6 @@ class TmdbMetadataService(
             emptyList()
         }
     }
-
-    private val collectionCache = ConcurrentHashMap<String, TmdbMovieCollection>()
 
     suspend fun fetchMovieCollection(
         collectionId: Int,

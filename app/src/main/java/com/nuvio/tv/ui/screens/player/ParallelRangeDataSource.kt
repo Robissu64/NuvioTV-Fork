@@ -2318,6 +2318,7 @@ internal object PrefetchWindowStore {
 
     fun putHead(entry: ParallelRangeDataSource.BootstrapCacheEntry) {
         synchronized(headEntries) {
+            pruneExpiredLocked(headEntries)
             headEntries[entry.requestUri] = entry
         }
         Log.i(
@@ -2329,9 +2330,29 @@ internal object PrefetchWindowStore {
 
     fun putTail(entry: ParallelRangeDataSource.BootstrapCacheEntry) {
         synchronized(tailEntries) {
+            pruneExpiredLocked(tailEntries)
             tailEntries[entry.requestUri] = entry
         }
         Log.i(TAG, "PREFETCH_WINDOW put tail start=${entry.startPosition} bytes=${entry.bootstrapSize}")
+    }
+
+    /**
+     * V2.0: TTL was only checked when the same URI was read again, so windows
+     * warmed for titles never played stayed until LRU eviction. Drop expired
+     * entries on each put. Caller must hold the map's monitor.
+     */
+    private fun pruneExpiredLocked(map: MutableMap<Uri, ParallelRangeDataSource.BootstrapCacheEntry>) {
+        val now = SystemClock.uptimeMillis()
+        val iterator = map.values.iterator()
+        while (iterator.hasNext()) {
+            if (now - iterator.next().createdAtUptimeMs > TTL_MS) iterator.remove()
+        }
+    }
+
+    /** V2.0: release every warmed window (memory-pressure callback). */
+    fun clear() {
+        synchronized(headEntries) { headEntries.clear() }
+        synchronized(tailEntries) { tailEntries.clear() }
     }
 
     fun consumeHead(dataSpec: DataSpec): ParallelRangeDataSource.BootstrapCacheEntry? {

@@ -236,17 +236,15 @@ fun ContentCard(
         } else {
             item.poster
         }
-        val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
-        val imageModel = remember(imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
-            val builder = ImageRequest.Builder(context)
+        // No "_v$revalidationKey" suffix: StaleWhileRevalidateCacheStrategy is not installed
+        // (see rememberImageRevalidationKey); restore the suffix if it ever is.
+        val imageModel = remember(imageUrl, requestWidthPx, requestHeightPx) {
+            ImageRequest.Builder(context)
                 .data(imageUrl)
                 .crossfade(true)
-                .memoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v$revalidationKey")
+                .memoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}")
                 .size(width = requestWidthPx, height = requestHeightPx)
-            if (revalidationKey > 0) {
-                builder.placeholderMemoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v${revalidationKey - 1}")
-            }
-            builder.build()
+                .build()
         }
         val logoRequestHeightPx = remember(density) {
             with(density) { NuvioTheme.spacing.xxxl.roundToPx() }

@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.Collections
+import java.util.WeakHashMap
 
 internal data class StreamSearchRequestKey(
     val profileId: Int,
@@ -56,6 +58,30 @@ internal class StreamSearchSessionCache(
 
     private val mutex = Mutex()
     private val sessions = LinkedHashMap<StreamSearchRequestKey, Session>(16, 0.75f, true)
+
+    init {
+        liveInstances.add(this)
+    }
+
+    /**
+     * V2.0: drop completed sessions (memory-pressure callback). Sessions that
+     * are still scraping are kept so in-flight searches and their collectors
+     * are not disturbed. Non-suspending: the removal runs on this cache's scope.
+     */
+    fun trimCompleted() {
+        scope.launch {
+            mutex.withLock {
+                val iterator = sessions.entries.iterator()
+                while (iterator.hasNext()) {
+                    val session = iterator.next().value
+                    if (session.completedAtMs != null) {
+                        iterator.remove()
+                        session.cancelAndComplete()
+                    }
+                }
+            }
+        }
+    }
 
     fun observe(
         key: StreamSearchRequestKey,
@@ -221,8 +247,19 @@ internal class StreamSearchSessionCache(
             season == other.season &&
             episode == other.episode
 
-    private companion object {
-        const val DEFAULT_COMPLETED_TTL_MS = 15 * 60 * 1_000L
-        const val DEFAULT_MAX_ENTRIES = 12
+    companion object {
+        private const val DEFAULT_COMPLETED_TTL_MS = 15 * 60 * 1_000L
+        private const val DEFAULT_MAX_ENTRIES = 12
+
+        // Weak registry so the memory trimmer can reach the instance owned
+        // privately by StreamRepositoryImpl without widening that class's API.
+        private val liveInstances: MutableSet<StreamSearchSessionCache> =
+            Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<StreamSearchSessionCache, Boolean>()))
+
+        /** V2.0: [trimCompleted] on every live cache. */
+        fun trimAllCompleted() {
+            val snapshot = synchronized(liveInstances) { liveInstances.toList() }
+            snapshot.forEach { it.trimCompleted() }
+        }
     }
 }

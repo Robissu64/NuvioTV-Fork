@@ -53,6 +53,8 @@ import javax.inject.Inject
 
 private const val TAG = "StreamRepositoryImpl"
 
+private val HEX_DIGITS = "0123456789abcdef".toCharArray()
+
 /**
  * Per-addon deadline for a single stream fetch.
  *
@@ -147,16 +149,7 @@ class StreamRepositoryImpl @Inject constructor(
             videoId = videoId,
             season = season,
             episode = episode,
-            sourceConfiguration = buildSourceConfigurationKey(
-                addons = sourceConfiguration.addons,
-                pluginsEnabled = sourceConfiguration.pluginsEnabled,
-                enabledScrapers = sourceConfiguration.enabledScrapers,
-                groupPluginsByRepository = sourceConfiguration.groupPluginsByRepository,
-                pluginRepositories = sourceConfiguration.pluginRepositories,
-                debridPresentationConfiguration = sourceConfiguration.debridSettings
-                    .withoutRawCredentials()
-                    .toString()
-            )
+            sourceConfiguration = sourceConfigurationKeyFor(sourceConfiguration)
         )
 
         emitAll(
@@ -460,6 +453,58 @@ class StreamRepositoryImpl @Inject constructor(
         }
     }
 
+    /** Inputs and result of the last [sourceConfigurationKeyFor] call. */
+    private class SourceConfigurationKeyMemo(
+        val snapshot: StreamSourceConfigurationSnapshot,
+        val key: String
+    )
+
+    @Volatile
+    private var lastSourceConfigurationKey: SourceConfigurationKeyMemo? = null
+
+    /**
+     * Single-entry memo over [buildSourceConfigurationKey]. The inputs are immutable data
+     * classes, so when every element is the same instance as last time the key (toString of
+     * each element, then SHA-256) is byte-identical and can be reused. Any new instance,
+     * even an equal one, falls through to a full rebuild.
+     */
+    private fun sourceConfigurationKeyFor(snapshot: StreamSourceConfigurationSnapshot): String {
+        val memo = lastSourceConfigurationKey
+        if (memo != null) {
+            val previous = memo.snapshot
+            if (previous.pluginsEnabled == snapshot.pluginsEnabled &&
+                previous.groupPluginsByRepository == snapshot.groupPluginsByRepository &&
+                previous.debridSettings === snapshot.debridSettings &&
+                sameElements(previous.addons, snapshot.addons) &&
+                sameElements(previous.enabledScrapers, snapshot.enabledScrapers) &&
+                sameElements(previous.pluginRepositories, snapshot.pluginRepositories)
+            ) {
+                return memo.key
+            }
+        }
+        val key = buildSourceConfigurationKey(
+            addons = snapshot.addons,
+            pluginsEnabled = snapshot.pluginsEnabled,
+            enabledScrapers = snapshot.enabledScrapers,
+            groupPluginsByRepository = snapshot.groupPluginsByRepository,
+            pluginRepositories = snapshot.pluginRepositories,
+            debridPresentationConfiguration = snapshot.debridSettings
+                .withoutRawCredentials()
+                .toString()
+        )
+        lastSourceConfigurationKey = SourceConfigurationKeyMemo(snapshot, key)
+        return key
+    }
+
+    private fun <T> sameElements(a: List<T>, b: List<T>): Boolean {
+        if (a === b) return true
+        if (a.size != b.size) return false
+        for (i in a.indices) {
+            if (a[i] !== b[i]) return false
+        }
+        return true
+    }
+
     private fun buildSourceConfigurationKey(
         addons: List<Addon>,
         pluginsEnabled: Boolean,
@@ -491,10 +536,17 @@ class StreamRepositoryImpl @Inject constructor(
         realDebridApiKey = realDebridApiKey.sha256()
     )
 
-    private fun String.sha256(): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(toByteArray(Charsets.UTF_8))
-            .joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    private fun String.sha256(): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(toByteArray(Charsets.UTF_8))
+        // Lowercase hex, same output as "%02x" per byte without a Formatter per byte.
+        val out = CharArray(digest.size * 2)
+        for (i in digest.indices) {
+            val v = digest[i].toInt() and 0xff
+            out[i * 2] = HEX_DIGITS[v ushr 4]
+            out[i * 2 + 1] = HEX_DIGITS[v and 0x0f]
+        }
+        return String(out)
+    }
 
     private data class PluginRequest(
         val id: String,

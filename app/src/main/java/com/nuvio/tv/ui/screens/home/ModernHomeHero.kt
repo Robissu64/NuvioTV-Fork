@@ -171,8 +171,7 @@ internal fun ModernHeroMediaLayer(
                         // Auto composites the transition alpha correctly while
                         // avoiding a redundant offscreen buffer at rest. Inside a
                         // Crossfade, Offscreen meant two buffered full-screen
-                        // backdrops alive at once during a hero swap. The hero
-                        // scrim layer keeps Offscreen (overlapping gradients).
+                        // backdrops alive at once during a hero swap.
                         compositingStrategy = CompositingStrategy.Auto
                         alpha = 1f - transitionProgressState.value
                     },
@@ -225,7 +224,10 @@ internal fun ModernHeroGradientLayer(
     Box(
         modifier = modifier
             .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
+                // Auto, not Offscreen: the layer only holds two SrcOver gradient rects at
+                // alpha 1, which blend to the same pixels when drawn straight into the parent,
+                // so a full-hero offscreen buffer (several MB) buys nothing.
+                compositingStrategy = CompositingStrategy.Auto
             }
             .drawWithCache {
                 val fullScreen = isFullScreen()
