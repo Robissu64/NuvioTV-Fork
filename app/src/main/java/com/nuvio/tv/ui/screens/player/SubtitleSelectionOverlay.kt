@@ -1130,9 +1130,13 @@ private fun buildSubtitleLanguageRailItems(
 
     val languageEntries = if (showOnlyPreferredLanguages) {
         val preferredKeys = preferredOrder.toSet()
+        // Computed once instead of re-normalizing every subtitle for every language entry.
+        val localLanguageKeys = addonSubtitles
+            .filter { it.isLocal }
+            .mapTo(HashSet()) { normalizeOverlayLanguageKey(it.lang) }
         counts.entries.filter { entry ->
             entry.key in preferredKeys || entry.key == currentLanguageKey ||
-                addonSubtitles.any { it.isLocal && normalizeOverlayLanguageKey(it.lang) == entry.key }
+                entry.key in localLanguageKeys
         }
     } else {
         counts.entries

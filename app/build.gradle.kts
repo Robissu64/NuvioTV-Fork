@@ -354,7 +354,7 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("tvTest")) { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(1377)
+            output.versionCode.set(1378)
             output.versionName.set("0.9.0-center-v2.0-perf")
         }
     }

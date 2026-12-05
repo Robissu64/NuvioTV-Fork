@@ -8,7 +8,21 @@ import com.nuvio.tv.ui.util.LANGUAGE_OVERRIDES
 import com.nuvio.tv.ui.util.resolveLanguageNameAlias
 
 internal object PlayerSubtitleUtils {
+    private val WHITESPACE_RUN = Regex("\\s+")
+
+    // normalizeLanguageCode is pure and is called per subtitle row from many places
+    // (the subtitle panel alone made thousands of calls per open). Cache the results.
+    private val normalizedLanguageCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     fun normalizeLanguageCode(lang: String): String {
+        normalizedLanguageCache[lang]?.let { return it }
+        val result = computeNormalizedLanguageCode(lang)
+        if (normalizedLanguageCache.size > 4096) normalizedLanguageCache.clear()
+        normalizedLanguageCache[lang] = result
+        return result
+    }
+
+    private fun computeNormalizedLanguageCode(lang: String): String {
         val code = lang.trim().lowercase()
         if (code.isBlank()) return ""
 
@@ -17,7 +31,7 @@ internal object PlayerSubtitleUtils {
             .replace('-', ' ')
             .replace('.', ' ')
             .replace('/', ' ')
-            .replace(Regex("\\s+"), " ")
+            .replace(WHITESPACE_RUN, " ")
             .trim()
 
         fun containsAny(vararg values: String): Boolean = values.any { value ->

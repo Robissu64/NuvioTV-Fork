@@ -210,21 +210,61 @@ internal val LANGUAGE_NAME_ALIASES = mapOf(
     "zulu" to "zu"
 )
 
+private val WHITESPACE_RUN = Regex("\\s+")
+
+// Longest names first, so "brazilian portuguese" wins over "portuguese". Sorted once:
+// this runs for every subtitle row (thousands of calls when the subtitle panel opens).
+private val LANGUAGE_NAME_ALIASES_LONGEST_FIRST: List<Map.Entry<String, String>> by lazy {
+    LANGUAGE_NAME_ALIASES.entries.sortedByDescending { it.key.length }
+}
+
+// Pure function of its input; inputs are a small set of language labels.
+private val languageNameAliasCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+private const val NO_ALIAS = "\u0000"
+
 internal fun resolveLanguageNameAlias(tokenized: String): String? {
     if (tokenized.isBlank()) return null
     LANGUAGE_NAME_ALIASES[tokenized]?.let { return it }
-    return LANGUAGE_NAME_ALIASES.entries
-        .sortedByDescending { it.key.length }
-        .firstOrNull { (name, _) ->
-            tokenized == name ||
-                tokenized.startsWith("$name ") ||
-                tokenized.endsWith(" $name") ||
-                tokenized.contains(" $name ")
-        }
+    languageNameAliasCache[tokenized]?.let { return if (it == NO_ALIAS) null else it }
+    val resolved = LANGUAGE_NAME_ALIASES_LONGEST_FIRST
+        .firstOrNull { (name, _) -> containsAsWord(tokenized, name) }
         ?.value
+    if (languageNameAliasCache.size > 4096) languageNameAliasCache.clear()
+    languageNameAliasCache[tokenized] = resolved ?: NO_ALIAS
+    return resolved
 }
 
+/**
+ * Same as `tokenized == name || startsWith("$name ") || endsWith(" $name") || contains(" $name ")`
+ * without building three strings per alias.
+ */
+private fun containsAsWord(tokenized: String, name: String): Boolean {
+    if (name.isEmpty()) return tokenized.isEmpty()
+    var from = 0
+    while (true) {
+        val i = tokenized.indexOf(name, from)
+        if (i < 0) return false
+        val end = i + name.length
+        val startOk = i == 0 || tokenized[i - 1] == ' '
+        val endOk = end == tokenized.length || tokenized[end] == ' '
+        if (startOk && endOk) return true
+        from = i + 1
+    }
+}
+
+// Display names depend on the system locale, so it is part of the cache key.
+private val languageNameCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
 fun languageCodeToName(code: String): String {
+    val cacheKey = Locale.getDefault().toLanguageTag() + "|" + code
+    languageNameCache[cacheKey]?.let { return it }
+    val name = computeLanguageCodeToName(code)
+    if (languageNameCache.size > 4096) languageNameCache.clear()
+    languageNameCache[cacheKey] = name
+    return name
+}
+
+private fun computeLanguageCodeToName(code: String): String {
     val lowerCode = code.lowercase()
     if (lowerCode == "none") return "None"
     if (lowerCode == "und" || lowerCode == "unknown" || lowerCode == "unk") {
@@ -236,7 +276,7 @@ fun languageCodeToName(code: String): String {
         .replace('-', ' ')
         .replace('.', ' ')
         .replace('/', ' ')
-        .replace(Regex("\\s+"), " ")
+        .replace(WHITESPACE_RUN, " ")
         .trim()
     val bcp47 = LANGUAGE_OVERRIDES[lowerCode]
         ?: resolveLanguageNameAlias(tokenized)
