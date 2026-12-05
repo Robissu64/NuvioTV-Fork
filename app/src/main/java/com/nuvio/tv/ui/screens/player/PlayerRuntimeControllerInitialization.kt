@@ -2611,6 +2611,7 @@ internal fun PlayerRuntimeController.resetAddonSubtitleStateForNewStream() {
     clearLocalSubtitlesForNewMedia()
     autoSubtitleSelected = subtitleDisabledByPersistedPreference || subtitleAddonRestoredByPersistedPreference
     isUserExplicitSubtitleSelection = false
+    downloadedSubtitleRestoredForStream = false
     hasScannedTextTracksOnce = false
     pendingAddonSubtitleLanguage = null
     pendingAddonSubtitleTrackId = null

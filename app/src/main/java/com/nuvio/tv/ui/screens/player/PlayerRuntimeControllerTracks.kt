@@ -981,7 +981,10 @@ internal fun PlayerRuntimeController.applyPersistedTrackPreference(
         }
     }
 
-    when (val subtitleSelection = pending.subtitle) {
+    // V1.9: a restored downloaded subtitle wins for this stream; the persisted subtitle is
+    // kept untouched (not applied, not cleared) so later persists write it back as is.
+    val subtitleToRestore = pending.subtitle.takeUnless { downloadedSubtitleRestoredForStream && !usingSwitchPending }
+    when (val subtitleSelection = subtitleToRestore) {
         null -> Unit
         PlayerRuntimeController.RememberedSubtitleSelection.Disabled -> {
             val alreadyDisabled = subtitleTracks.none { it.isSelected }
@@ -1602,8 +1605,16 @@ private fun audioMatchesSubtitleTargetForForced(audioTrack: TrackInfo, target: S
 }
 
 internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailableTracks() {
+    // V1.9: a subtitle downloaded and chosen earlier for this episode wins once the
+    // engine is ready (see PlayerRuntimeControllerSubtitleSearch.kt).
+    if (maybeApplyPendingDownloadedSubtitleRestore()) return
     if (isUserExplicitSubtitleSelection) {
         Log.d(PlayerRuntimeController.TAG, "AUTO_SUB stop: user explicitly selected current subtitle")
+        return
+    }
+    if (downloadedSubtitleRestoredForStream) {
+        // V1.9: the restored downloaded subtitle is the user's earlier explicit choice.
+        Log.d(PlayerRuntimeController.TAG, "AUTO_SUB stop: restored downloaded subtitle is active")
         return
     }
     val state = _uiState.value

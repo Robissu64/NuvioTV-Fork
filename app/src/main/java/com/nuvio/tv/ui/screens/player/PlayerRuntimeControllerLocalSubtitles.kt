@@ -16,13 +16,22 @@ import java.io.File
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
 
+/**
+ * Imports a subtitle file (document/file Uri, TV storage browser, or phone upload bytes).
+ * V1.9: up to [MAX_LOCAL_SUBTITLE_IMPORTS] imports are kept per media (was one); the
+ * language comes from [language] or is guessed from the file name ("movie.pt-BR.srt").
+ */
 internal fun PlayerRuntimeController.importLocalSubtitle(
-    uri: Uri? = null, suppliedName: String? = null, suppliedBytes: ByteArray? = null
+    uri: Uri? = null,
+    suppliedName: String? = null,
+    suppliedBytes: ByteArray? = null,
+    language: String? = null
 ) {
     cancelLocalSubtitleImport()
     val generation = localSubtitleImportGeneration
     val streamAtSelection = currentStreamUrl
     val videoAtSelection = currentVideoId
+    val referencedAtStart = localSubtitles.mapNotNull { Uri.parse(it.url).lastPathSegment }.toSet()
     localSubtitleImportJob = scope.launch {
         _uiState.update { it.copy(isImportingLocalSubtitle = true, localSubtitleError = null) }
         var cachedFile: File? = null
@@ -47,11 +56,15 @@ internal fun PlayerRuntimeController.importLocalSubtitle(
                 cachedFile = file
                 file.writeText(decoded, Charsets.UTF_8)
                 val activeName = Uri.parse(_uiState.value.selectedAddonSubtitle?.url.orEmpty()).lastPathSegment
-                localSubtitleCacheDir.listFiles()?.filter { it.name != file.name && it.name != activeName }
+                localSubtitleCacheDir.listFiles()
+                    ?.filter { it.name != file.name && it.name != activeName && it.name !in referencedAtStart }
                     ?.sortedByDescending { it.lastModified() }?.drop(2)?.forEach { it.delete() }
+                val lang = language?.let { com.nuvio.tv.core.subtitles.search.SubtitleLanguageCodes.normalize(it) }
+                    ?.takeIf { it != com.nuvio.tv.core.subtitles.search.SubtitleLanguageCodes.UNDETERMINED }
+                    ?: guessSubtitleLanguageFromFileName(name)
                 Subtitle(
                     id = "local:${file.name}", url = Uri.fromFile(file).toString(),
-                    lang = "und", addonName = context.getString(R.string.subtitle_local_source, name.orEmpty().take(160)),
+                    lang = lang, addonName = context.getString(R.string.subtitle_local_source, name.orEmpty().take(160)),
                     addonLogo = null, isLocal = true
                 )
             }
@@ -60,14 +73,10 @@ internal fun PlayerRuntimeController.importLocalSubtitle(
                 cachedFile?.delete()
                 return@launch
             }
-            // One local choice per film keeps the cache bounded; keep old files until exit
+            // V1.9: several imports per media (bounded); keep old files until exit
             // because a renderer may still be reading its previous selection.
-            localSubtitles = listOf(imported)
-            localSubtitleMediaKey = "$streamAtSelection|$videoAtSelection"
-            _uiState.update { it.copy(
-                addonSubtitles = (it.addonSubtitles.filterNot { s -> s.isLocal } + imported),
-                isImportingLocalSubtitle = false
-            ) }
+            addLocalSubtitleEntries(listOf(imported))
+            _uiState.update { it.copy(isImportingLocalSubtitle = false) }
             // The selection event cancels pending imports. This import is already complete.
             localSubtitleImportJob = null
             onEvent(PlayerEvent.OnSelectAddonSubtitle(imported))

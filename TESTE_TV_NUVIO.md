@@ -1,5 +1,18 @@
 # Teste experimental — Nuvio V1.3
 
+## V1.9 (1375) — legendas online, da TV/pendrive e do celular
+
+- Botão: abrir qualquer vídeo (inclusive um sem legendas e um arquivo aberto por outro app). O botão de legenda deve aparecer sempre e não ficar girando para sempre.
+- Painel: no topo "Buscar legendas na internet", "Da memória da TV / pendrive", "Enviar do celular (QR)". Num vídeo sem legendas aparece a mensagem e o foco começa em Buscar; com legendas o foco vai na faixa marcada. Com "só idiomas preferidos" ligado e nenhuma legenda nesses idiomas, devem aparecer todas com o aviso.
+- Busca: Buscar → conferir o progresso de cada fonte, os idiomas preferidos primeiro, "Mostrar todos os idiomas", selos (✓, Surdos, IA), downloads e a linha "Legendas fornecidas por OpenSubtitles.com". Escolher uma legenda: deve baixar, aplicar e voltar marcada "Aplicada". Voltar fecha a busca e volta ao painel.
+- Editar a busca: num arquivo sem dados (ex.: aberto pelo gerenciador de arquivos), "Editar a busca" → mudar título/ano/temporada/episódio → Buscar.
+- OpenSubtitles.com: sem chave aparece a dica "Configure o OpenSubtitles.com…"; ela abre o QR; configurar pelo celular (chave e, se quiser, login) e, ao fechar, a busca roda de novo com o OpenSubtitles.com. Testar também SubDL com chave (Configurações → Fontes de legendas online).
+- Da TV / pendrive: deve pausar o vídeo, pedir permissão de arquivos na primeira vez (aceitar e também testar negar), listar sugestões com nome parecido com o vídeo e permitir navegar pelas pastas e pelo pendrive. Escolher um `.srt`: aplica e o vídeo continua.
+- Do celular: "Enviar do celular (QR)" → enviar um `.srt` pelo celular → aplica.
+- Várias legendas: baixar 2-3 resultados diferentes; todas ficam na lista e dá para alternar.
+- Lembrar ao reabrir: escolher uma legenda baixada, sair e reabrir o mesmo filme/episódio. Deve voltar com a mesma legenda (testar no ExoPlayer e no MPV, e com uma legenda .ass). Escolher "Desligado" ou uma faixa embutida e reabrir: não deve forçar a baixada.
+- Não verificado antes da build: compilação, foco entre janelas (busca → editar/QR), restauração no MPV com .ass.
+
 ## V1.8.1 (1373) — áudio de outra fonte
 
 - Abrir o vídeo (ex.: 4K em inglês) → Áudio → "Áudio de outra fonte" → "Escolher a fonte do áudio…" → escolher a versão dublada no painel Fontes.

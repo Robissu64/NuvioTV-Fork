@@ -36,7 +36,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Usb
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -119,6 +123,10 @@ internal fun SubtitleSelectionOverlay(
     isImportingLocalSubtitle: Boolean,
     localSubtitleError: String?,
     onEvent: (PlayerEvent) -> Unit,
+    // V1.9: action rows at the top of the panel.
+    onSearchOnline: () -> Unit = {},
+    onBrowseStorage: () -> Unit = {},
+    systemPickerAvailable: Boolean = false,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -148,47 +156,46 @@ internal fun SubtitleSelectionOverlay(
     // honoured, alphabetical within). The drill-down rails are gone (finding #3); the
     // language ordering machinery is reused as the flat sort. Recomputes on progressive
     // addon arrival (0.8.3 sidecar pipeline) via the sessionAddonSubtitles key.
-    val flatOptions = remember(visible, sessionSelectedOptionId, sessionAddonSubtitles) {
-        val languageItems = buildSubtitleLanguageRailItems(
+    // V1.9: when "show only preferred languages" would leave nothing, show every language
+    // with a note instead of an empty panel.
+    val (flatOptions, preferredFilterFellBack) = remember(visible, sessionSelectedOptionId, sessionAddonSubtitles) {
+        val filtered = buildFlatSubtitleOptions(
+            showOnlyPreferredLanguages = subtitleStyle.showOnlyPreferredLanguages,
             internalTracks = sessionInternalTracks,
             addonSubtitles = sessionAddonSubtitles,
-            preferredLanguage = subtitleStyle.preferredLanguage,
-            secondaryPreferredLanguage = subtitleStyle.secondaryPreferredLanguage,
-            showOnlyPreferredLanguages = subtitleStyle.showOnlyPreferredLanguages,
-            currentLanguageKey = selectedSubtitleLanguageKey(
-                internalTracks = sessionInternalTracks,
-                selectedInternalIndex = selectedInternalIndex,
-                selectedAddonSubtitle = selectedAddonSubtitle
-            ),
+            subtitleStyle = subtitleStyle,
+            selectedInternalIndex = selectedInternalIndex,
+            selectedAddonSubtitle = selectedAddonSubtitle,
+            installedAddonOrder = sessionInstalledOrder,
+            selectedOptionId = sessionSelectedOptionId,
             noneLabel = noneLabel,
-            unknownLabel = unknownLabel
+            unknownLabel = unknownLabel,
+            builtInLabel = builtInLabel,
+            forcedLabel = forcedLabel
         )
-        languageItems
-            .filter { it.key != SubtitleOffLanguageKey }
-            .flatMap { language ->
-                buildSubtitleOptionRailItems(
-                    selectedLanguageKey = language.key,
-                    internalTracks = sessionInternalTracks,
-                    addonSubtitles = sessionAddonSubtitles,
-                    installedAddonOrder = sessionInstalledOrder,
-                    selectedOptionId = sessionSelectedOptionId,
-                    builtInLabel = builtInLabel,
-                    forcedLabel = forcedLabel
-                ).map { item ->
-                    // Flat list needs the language on every row (the drill-down implied
-                    // it); keep the track's own name only when it adds information.
-                    val variant = item.title.takeIf { title ->
-                        title.isNotBlank() &&
-                            !title.equals(language.label, ignoreCase = true) &&
-                            !title.equals(language.key, ignoreCase = true)
-                    }
-                    item.copy(
-                        title = if (variant != null) "${language.label} $variant" else language.label
-                    )
-                }
-            }
+        // Local imports/downloads always pass the filter, so they do not count here.
+        val filteredHasProviderOption = filtered.any { it.addonSubtitle?.isLocal != true }
+        if (filteredHasProviderOption || !subtitleStyle.showOnlyPreferredLanguages) {
+            filtered to false
+        } else {
+            val all = buildFlatSubtitleOptions(
+                showOnlyPreferredLanguages = false,
+                internalTracks = sessionInternalTracks,
+                addonSubtitles = sessionAddonSubtitles,
+                subtitleStyle = subtitleStyle,
+                selectedInternalIndex = selectedInternalIndex,
+                selectedAddonSubtitle = selectedAddonSubtitle,
+                installedAddonOrder = sessionInstalledOrder,
+                selectedOptionId = sessionSelectedOptionId,
+                noneLabel = noneLabel,
+                unknownLabel = unknownLabel,
+                builtInLabel = builtInLabel,
+                forcedLabel = forcedLabel
+            )
+            val fellBack = all.any { it.addonSubtitle?.isLocal != true }
+            (if (fellBack) all else filtered) to fellBack
+        }
     }
-
     var editorOpen by remember(visible) { mutableStateOf(false) }
     var currentSelectedOptionId by remember(visible) { mutableStateOf(sessionSelectedOptionId) }
     // Upstream 0.9.0: style controls are disabled while an ASS/SSA track is
@@ -240,11 +247,17 @@ internal fun SubtitleSelectionOverlay(
     val styleListState = remember(visible) { LazyListState() }
     val styleRequesters = rememberStyleFocusRequesters()
 
+    val searchFocusRequester = remember { FocusRequester() }
+    // V1.9 empty state: no embedded track and no addon/local subtitle at all.
+    val hasNoTracks = flatOptions.isEmpty()
+
     LaunchedEffect(visible, editorOpen) {
         if (!visible) return@LaunchedEffect
         kotlinx.coroutines.delay(120)
         if (!editorOpen) {
-            runCatching { listFocusRequester.requestFocus() }
+            // Selected row (or "None") when there is a list, else "Search online".
+            val focusedList = !hasNoTracks && runCatching { listFocusRequester.requestFocus() }.isSuccess
+            if (!focusedList) runCatching { searchFocusRequester.requestFocus() }
         } else {
             runCatching { styleRequesters[StyleFocusKey.DelaySet]?.requestFocus() }
         }
@@ -259,13 +272,53 @@ internal fun SubtitleSelectionOverlay(
     ) {
         Column(
             modifier = Modifier
-                .width(320.dp)
+                .width(340.dp)
                 .align(Alignment.BottomEnd)
-                .heightIn(max = 620.dp)
+                .heightIn(max = 640.dp)
                 .background(Color.Black.copy(alpha = 0.85f), RoundedCornerShape(20.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             PanelEyebrow(text = stringResource(R.string.subtitle_dialog_title))
+
+            if (!editorOpen) {
+                // V1.9: the three ways to get a subtitle, always reachable at the top.
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PanelActionRow(
+                        label = stringResource(R.string.subtitle_panel_search_online),
+                        icon = Icons.Default.Search,
+                        onClick = onSearchOnline,
+                        focusRequester = searchFocusRequester
+                    )
+                    PanelActionRow(
+                        label = stringResource(
+                            if (isImportingLocalSubtitle) R.string.subtitle_local_loading else R.string.subtitle_panel_from_storage
+                        ),
+                        icon = Icons.Default.Usb,
+                        onClick = { if (!isImportingLocalSubtitle) onBrowseStorage() }
+                    )
+                    PanelActionRow(
+                        label = stringResource(R.string.subtitle_panel_from_phone),
+                        icon = Icons.Default.PhoneAndroid,
+                        onClick = onTransferLocalSubtitle
+                    )
+                    if (systemPickerAvailable) {
+                        PanelActionRow(
+                            label = stringResource(R.string.subtitle_panel_system_picker),
+                            icon = Icons.Default.FolderOpen,
+                            onClick = { if (!isImportingLocalSubtitle) onChooseLocalSubtitle() }
+                        )
+                    }
+                    localSubtitleError?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.75f),
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
 
             PanelActionRow(
                 label = if (editorOpen) {
@@ -275,15 +328,6 @@ internal fun SubtitleSelectionOverlay(
                 },
                 onClick = { editorOpen = !editorOpen }
             )
-
-            if (!editorOpen) {
-                PanelActionRow(
-                    label = stringResource(if (isImportingLocalSubtitle) R.string.subtitle_local_loading else R.string.subtitle_local_choose),
-                    onClick = { if (!isImportingLocalSubtitle) onChooseLocalSubtitle() }
-                )
-                PanelActionRow(label = stringResource(R.string.subtitle_local_transfer), onClick = onTransferLocalSubtitle)
-                localSubtitleError?.let { Text(text = it, style = MaterialTheme.typography.bodySmall) }
-            }
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
 
             if (editorOpen) {
@@ -297,9 +341,19 @@ internal fun SubtitleSelectionOverlay(
                     onEvent = onEvent,
                     isStyleDisabledByLibass = isStyleDisabledByLibass
                 )
-            } else if (flatOptions.isEmpty() && sessionIsLoadingAddons) {
+            } else if (hasNoTracks && sessionIsLoadingAddons) {
                 OverlayLoadingCard(text = stringResource(R.string.subtitle_loading_addon))
+            } else if (hasNoTracks) {
+                OverlayEmptyCard(text = stringResource(R.string.subtitle_panel_empty))
             } else {
+                if (preferredFilterFellBack) {
+                    Text(
+                        text = stringResource(R.string.subtitle_panel_filter_fallback),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                    )
+                }
                 LazyColumn(
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -338,6 +392,16 @@ internal fun SubtitleSelectionOverlay(
                             },
                             focusRequester = if (item.id == currentSelectedOptionId) listFocusRequester else null
                         )
+                    }
+                    if (sessionIsLoadingAddons) {
+                        item(key = "subtitle_loading_more") {
+                            Text(
+                                text = stringResource(R.string.subtitle_loading_addon),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1101,6 +1165,61 @@ private fun buildSubtitleLanguageRailItems(
     ) + sortedItems
 }
 
+/** Flat track list: languages in rail order (preferred first), each language's options. */
+private fun buildFlatSubtitleOptions(
+    showOnlyPreferredLanguages: Boolean,
+    internalTracks: List<TrackInfo>,
+    addonSubtitles: List<Subtitle>,
+    subtitleStyle: SubtitleStyleSettings,
+    selectedInternalIndex: Int,
+    selectedAddonSubtitle: Subtitle?,
+    installedAddonOrder: List<String>,
+    selectedOptionId: String?,
+    noneLabel: String,
+    unknownLabel: String,
+    builtInLabel: String,
+    forcedLabel: String
+): List<SubtitleOptionRailItem> {
+    val languageItems = buildSubtitleLanguageRailItems(
+        internalTracks = internalTracks,
+        addonSubtitles = addonSubtitles,
+        preferredLanguage = subtitleStyle.preferredLanguage,
+        secondaryPreferredLanguage = subtitleStyle.secondaryPreferredLanguage,
+        showOnlyPreferredLanguages = showOnlyPreferredLanguages,
+        currentLanguageKey = selectedSubtitleLanguageKey(
+            internalTracks = internalTracks,
+            selectedInternalIndex = selectedInternalIndex,
+            selectedAddonSubtitle = selectedAddonSubtitle
+        ),
+        noneLabel = noneLabel,
+        unknownLabel = unknownLabel
+    )
+    return languageItems
+        .filter { it.key != SubtitleOffLanguageKey }
+        .flatMap { language ->
+            buildSubtitleOptionRailItems(
+                selectedLanguageKey = language.key,
+                internalTracks = internalTracks,
+                addonSubtitles = addonSubtitles,
+                installedAddonOrder = installedAddonOrder,
+                selectedOptionId = selectedOptionId,
+                builtInLabel = builtInLabel,
+                forcedLabel = forcedLabel
+            ).map { item ->
+                // Flat list needs the language on every row (the drill-down implied
+                // it); keep the track's own name only when it adds information.
+                val variant = item.title.takeIf { title ->
+                    title.isNotBlank() &&
+                        !title.equals(language.label, ignoreCase = true) &&
+                        !title.equals(language.key, ignoreCase = true)
+                }
+                item.copy(
+                    title = if (variant != null) "${language.label} $variant" else language.label
+                )
+            }
+        }
+}
+
 private fun preferredOverlayLanguageOrder(
     preferredLanguage: String,
     secondaryPreferredLanguage: String?
@@ -1142,7 +1261,10 @@ private fun buildSubtitleOptionRailItems(
                 Subtitle.languageCodeToName(PlayerSubtitleUtils.normalizeLanguageCode(subtitle.lang))
             },
             sourceLabel = if (subtitle.isStreamProvided) builtInLabel else subtitle.addonName,
-            meta = subtitle.id.takeIf { it.isNotBlank() && it != subtitle.lang && it != subtitle.url },
+            // Local imports/downloads have generated ids ("local:..."): nothing to show.
+            meta = subtitle.id.takeIf {
+                it.isNotBlank() && it != subtitle.lang && it != subtitle.url && !subtitle.isLocal
+            },
             isSelected = optionId == selectedOptionId,
             addonSubtitle = subtitle
         )

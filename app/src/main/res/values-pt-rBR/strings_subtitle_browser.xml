@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subtitle_browser_title">Arquivo de legenda</string>
+    <string name="subtitle_browser_tab_suggested">Sugeridas</string>
+    <string name="subtitle_browser_tab_browse">Procurar pastas</string>
+    <string name="subtitle_browser_send_from_phone">Enviar do celular</string>
+    <string name="subtitle_browser_all_files_access">Permitir acesso a todos os arquivos</string>
+    <string name="subtitle_browser_refresh">Atualizar</string>
+    <string name="subtitle_browser_close">Fechar</string>
+    <string name="subtitle_browser_permission_rationale">Para listar as legendas (.srt, .vtt, .ass, .ssa) salvas nesta TV ou em um pendrive, o Nuvio precisa de permissão para ler seus arquivos. Nada é enviado nem alterado.</string>
+    <string name="subtitle_browser_permission_allow">Permitir acesso</string>
+    <string name="subtitle_browser_permission_retry">Tentar de novo</string>
+    <string name="subtitle_browser_permission_denied">O acesso aos arquivos foi negado. Libere nas configurações do Android ou envie a legenda pelo celular.</string>
+    <string name="subtitle_browser_open_app_settings">Abrir configurações do app</string>
+    <string name="subtitle_browser_settings_failed">Não foi possível abrir as configurações nesta TV.</string>
+    <string name="subtitle_browser_loading">Procurando legendas…</string>
+    <string name="subtitle_browser_loading_folder">Abrindo pasta…</string>
+    <string name="subtitle_browser_suggested_empty">Nenhuma legenda (.srt, .vtt, .ass, .ssa) foi encontrada nesta TV nem em pendrives.</string>
+    <string name="subtitle_browser_no_roots">Nenhum armazenamento encontrado. Conecte um pendrive ou envie a legenda pelo celular.</string>
+    <string name="subtitle_browser_folder_empty">Nenhuma legenda ou pasta aqui.</string>
+    <string name="subtitle_browser_folder_unreadable">Não foi possível abrir esta pasta.</string>
+    <string name="subtitle_browser_hidden_hint">Alguns arquivos podem estar ocultos pelo Android. Use Enviar do celular ou libere o acesso total via ADB:\n%1$s</string>
+    <string name="subtitle_browser_truncated">Mostrando os primeiros %1$d itens.</string>
+    <string name="subtitle_browser_parent_folder">Pasta anterior</string>
+    <string name="subtitle_browser_folder">Pasta</string>
+    <string name="subtitle_browser_internal_storage">Armazenamento interno</string>
+    <string name="subtitle_browser_usb_drive">Pendrive (USB)</string>
+</resources>

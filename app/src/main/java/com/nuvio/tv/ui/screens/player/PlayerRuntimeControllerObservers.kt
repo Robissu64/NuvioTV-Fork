@@ -64,8 +64,10 @@ internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
 
     // Compute hash lazily for providers that support OpenSubtitles-style matching.
     if (currentVideoHash == null && currentStreamUrl.isNotBlank()) {
-        val result = OpenSubtitlesHasher.compute(currentStreamUrl, currentHeaders)
-        if (result != null) {
+        val hashUrl = currentStreamUrl
+        val result = OpenSubtitlesHasher.compute(hashUrl, currentHeaders)
+        // V1.9: a source switch during the hash keeps its own hash.
+        if (result != null && currentStreamUrl == hashUrl && currentVideoHash == null) {
             currentVideoHash = result.hash
             if (currentVideoSize == null) currentVideoSize = result.fileSize
             val key = streamCacheKey
@@ -123,6 +125,9 @@ internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
 }
 
 internal fun PlayerRuntimeController.fetchAddonSubtitles() {
+    // V1.9: subtitles downloaded earlier for this title/episode come back with every
+    // (re)fetch, independently of the addon setting.
+    restoreDownloadedSubtitlesForCurrentMedia()
     if (buildSubtitleFetchRequest() == null) {
         publishStreamSidecarSubtitlesWithoutAddonFetch()
         return
@@ -131,9 +136,17 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
     scope.launch {
         // nt6 race hardening: gate check runs inside the coroutine so it can
         // suspend to confirm against the store (see fetchAddonSubtitlesNow).
-        if (!addonSubtitlesEnabled &&
-            playerSettingsDataStore.playerSettings.firstOrNull()?.addonSubtitlesEnabled != true
-        ) {
+        val addonsAllowed = try {
+            addonSubtitlesEnabled ||
+                playerSettingsDataStore.playerSettings.firstOrNull()?.addonSubtitlesEnabled == true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // V1.9: never leave the panel spinning when the fetch is abandoned.
+            _uiState.update { it.copy(isLoadingAddonSubtitles = false) }
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        if (!addonsAllowed) {
             publishStreamSidecarSubtitlesWithoutAddonFetch()
             return@launch
         }
@@ -189,6 +202,12 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
                     }
                 )
             }
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        } finally {
+            // V1.9: every exit path (success, restore early-return, error, cancel) ends loading.
+            if (_uiState.value.isLoadingAddonSubtitles) {
+                _uiState.update { it.copy(isLoadingAddonSubtitles = false) }
+            }
         }
     }
 }
@@ -231,7 +250,14 @@ internal fun PlayerRuntimeController.maybeAttachDeferredAddonSubtitle() {
 }
 
 private fun PlayerRuntimeController.publishStreamSidecarSubtitlesWithoutAddonFetch() {
-    if (streamSubtitles.isEmpty() && localSubtitles.isEmpty()) return
+    if (streamSubtitles.isEmpty() && localSubtitles.isEmpty()) {
+        // V1.9: refreshSubtitlesForCurrentEpisode sets loading before fetching; with no
+        // addon fetch and nothing to publish it used to stay "loading" forever.
+        if (_uiState.value.isLoadingAddonSubtitles) {
+            _uiState.update { it.copy(isLoadingAddonSubtitles = false, addonSubtitlesError = null) }
+        }
+        return
+    }
     _uiState.update {
         it.copy(
             addonSubtitles = filterToVisibleAddonSubtitles(streamSubtitles),
@@ -251,6 +277,7 @@ internal fun PlayerRuntimeController.refreshSubtitlesForCurrentEpisode() {
     }
     autoSubtitleSelected = keepDisabled
     isUserExplicitSubtitleSelection = false
+    downloadedSubtitleRestoredForStream = false
     subtitleDisabledByPersistedPreference = keepDisabled
     subtitleAddonRestoredByPersistedPreference = false
     pendingRestoredAddonSubtitle = null
@@ -307,22 +334,20 @@ internal fun PlayerRuntimeController.filterToVisibleAddonSubtitles(
         .distinct()
 
     if (preferredTargets.isEmpty()) {
-        return if (
-            style.useForcedSubtitles &&
-            PlayerSubtitleUtils.normalizeLanguageCode(style.preferredLanguage) == "none" &&
-            selectedAudioTrackForSubtitleMatching(_uiState.value) == null
-        ) {
-            all
-        } else {
-            all.filter { it.isLocal }
-        }
+        // V1.9: no target language means nothing could match; keep every subtitle
+        // (was: only local imports, which left most panels empty).
+        return all
     }
 
-    return com.nuvio.tv.core.player.SubtitleVisibility.filter(all, { it.isLocal }) { subtitle ->
+    val filtered = com.nuvio.tv.core.player.SubtitleVisibility.filter(all, { it.isLocal }) { subtitle ->
         preferredTargets.any { target ->
             PlayerSubtitleUtils.matchesLanguageCode(subtitle.lang, target)
         }
     }
+    // V1.9: "show only preferred languages" must never hide everything. When no
+    // provider subtitle matches, keep them all; the panel shows a note. Auto-select
+    // still only picks preferred languages, so this only affects what can be chosen.
+    return if (filtered.none { !it.isLocal } && all.any { !it.isLocal }) all else filtered
 }
 
 internal fun PlayerRuntimeController.observeBlurUnwatchedEpisodes() {

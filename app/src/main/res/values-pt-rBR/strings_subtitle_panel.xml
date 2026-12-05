@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- V1.9 painel de legendas: formas de adicionar uma legenda -->
+    <string name="subtitle_panel_search_online">Buscar legendas na internet</string>
+    <string name="subtitle_panel_from_storage">Da memória da TV / pendrive</string>
+    <string name="subtitle_panel_from_phone">Enviar do celular (QR)</string>
+    <string name="subtitle_panel_system_picker">Usar o seletor de arquivos do sistema</string>
+    <string name="subtitle_panel_empty">Este vídeo ainda não tem legendas. Busque na internet, escolha um arquivo da TV ou de um pendrive, ou envie do celular.</string>
+    <string name="subtitle_panel_filter_fallback">Nenhum dos seus idiomas preferidos está disponível, então todos os idiomas aparecem.</string>
+
+    <!-- V1.9 painel de busca de legendas -->
+    <string name="subtitle_panel_search_title">Buscar legendas na internet</string>
+    <string name="subtitle_panel_search_edit">Editar a busca</string>
+    <string name="subtitle_panel_search_again">Buscar de novo</string>
+    <string name="subtitle_panel_search_setup_opensubtitles">Configure o OpenSubtitles.com para ter mais legendas em %1$s</string>
+    <string name="subtitle_panel_search_searching">Buscando…</string>
+    <string name="subtitle_panel_search_provider_running">%1$s: buscando…</string>
+    <string name="subtitle_panel_search_provider_done">%1$s: %2$d encontradas</string>
+    <string name="subtitle_panel_search_provider_failed">%1$s: %2$s</string>
+    <string name="subtitle_panel_search_no_sources">Nenhuma fonte consegue buscar legendas para este vídeo. Configure o OpenSubtitles.com ou edite a busca.</string>
+    <string name="subtitle_panel_search_no_results">Nenhuma legenda encontrada. Tente editar a busca.</string>
+    <string name="subtitle_panel_search_no_preferred">Ainda não há legendas nos seus idiomas.</string>
+    <string name="subtitle_panel_search_show_all">Mostrar todos os idiomas (mais %1$d)</string>
+    <string name="subtitle_panel_search_show_preferred">Mostrar só os meus idiomas</string>
+    <string name="subtitle_panel_search_badge_hash">✓ feita para este arquivo</string>
+    <string name="subtitle_panel_search_badge_hi">Surdos</string>
+    <string name="subtitle_panel_search_badge_ai">IA</string>
+    <string name="subtitle_panel_search_downloads">%1$s downloads</string>
+    <string name="subtitle_panel_search_downloading">Baixando…</string>
+    <string name="subtitle_panel_search_applied">Aplicada</string>
+    <string name="subtitle_panel_search_failed">Falhou</string>
+    <string name="subtitle_panel_search_download_error">Não foi possível aplicar esta legenda.</string>
+    <string name="subtitle_panel_search_untitled">Vídeo sem título</string>
+
+    <!-- V1.9 diálogo de editar a busca -->
+    <string name="subtitle_panel_search_edit_title">Editar a busca</string>
+    <string name="subtitle_panel_search_edit_subtitle">Mude o que é buscado. Útil para arquivos abertos sem os dados do filme ou do episódio.</string>
+    <string name="subtitle_panel_search_field_title">Título</string>
+    <string name="subtitle_panel_search_field_year">Ano</string>
+    <string name="subtitle_panel_search_field_season">Temporada</string>
+    <string name="subtitle_panel_search_field_episode">Episódio</string>
+    <string name="subtitle_panel_search_edit_hint">Deixe temporada e episódio vazios para um filme.</string>
+    <string name="subtitle_panel_search_action_search">Buscar</string>
+</resources>

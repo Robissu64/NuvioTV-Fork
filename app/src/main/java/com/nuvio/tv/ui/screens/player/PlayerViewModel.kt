@@ -107,6 +107,8 @@ class PlayerViewModel @Inject constructor(
     private val prefetchSelectionSupplier: com.nuvio.tv.core.stream.PrefetchSelectionSupplier,
     private val screensaverController: com.nuvio.tv.core.player.ScreensaverController,
     private val tvRecommendationManager: com.nuvio.tv.core.recommendations.TvRecommendationManager,
+    private val subtitleSearchService: com.nuvio.tv.core.subtitles.search.SubtitleSearchService,
+    private val subtitleSourceSettingsStore: com.nuvio.tv.core.subtitles.sources.SubtitleSourceSettingsStore,
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -153,6 +155,8 @@ class PlayerViewModel @Inject constructor(
         debridSettingsDataStore = debridSettingsDataStore,
         playbackIssueReportRepository = playbackIssueReportRepository,
         tvRecommendationManager = tvRecommendationManager,
+        subtitleSearchService = subtitleSearchService,
+        subtitleSourceSettingsStore = subtitleSourceSettingsStore,
         profileId = savedStateHandle.get<String>("profileId")?.toIntOrNull()
             ?: profileManager.activeProfileId.value,
         savedStateHandle = savedStateHandle,

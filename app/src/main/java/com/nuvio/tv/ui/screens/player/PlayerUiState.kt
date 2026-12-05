@@ -138,6 +138,8 @@ data class PlayerUiState(
     val isImportingLocalSubtitle: Boolean = false,
     val localSubtitleError: String? = null,
     val installedSubtitleAddonOrder: List<String> = emptyList(),
+    /** V1.9: online subtitle search (SubtitleSearchPanel). */
+    val subtitleSearch: SubtitleSearchUiState = SubtitleSearchUiState(),
     // Episodes/streams side panel (for series)
     val showEpisodesPanel: Boolean = false,
     val isLoadingEpisodes: Boolean = false,
@@ -293,6 +295,34 @@ data class NextEpisodeInfo(
     val isOtherType: Boolean = false
 )
 
+/** V1.9: state of the online subtitle search panel, owned by the controller. */
+data class SubtitleSearchUiState(
+    /** Media the results belong to; a different media starts a new search. */
+    val mediaKey: String? = null,
+    val query: com.nuvio.tv.core.subtitles.search.SubtitleSearchQuery? = null,
+    val providers: List<SubtitleSearchProviderStatus> = emptyList(),
+    val results: List<com.nuvio.tv.core.subtitles.search.SubtitleSearchResult> = emptyList(),
+    val isSearching: Boolean = false,
+    val hasSearched: Boolean = false,
+    /** "providerId|resultId" of the result being downloaded. */
+    val downloadingResultKey: String? = null,
+    val errorResultKey: String? = null,
+    val errorMessage: String? = null,
+    val appliedResultKeys: Set<String> = emptySet(),
+    /** False when OpenSubtitles.com is enabled but has no API key (shows the setup hint). */
+    val openSubtitlesConfigured: Boolean = true
+)
+
+data class SubtitleSearchProviderStatus(
+    val providerId: String,
+    val providerName: String,
+    val finished: Boolean = false,
+    val count: Int = 0,
+    val error: String? = null
+)
+
+fun com.nuvio.tv.core.subtitles.search.SubtitleSearchResult.searchResultKey(): String = "$providerId|$resultId"
+
 data class SubtitleSyncCue(
     val startTimeMs: Long,
     val endTimeMs: Long,
@@ -321,9 +351,21 @@ sealed class PlayerEvent {
     data class OnSelectSubtitleTrack(val index: Int) : PlayerEvent()
     data object OnDisableSubtitles : PlayerEvent()
     data class OnSelectAddonSubtitle(val subtitle: Subtitle) : PlayerEvent()
-    data class OnSelectLocalSubtitle(val uri: android.net.Uri) : PlayerEvent()
+    data class OnSelectLocalSubtitle(val uri: android.net.Uri, val displayName: String? = null) : PlayerEvent()
     data class OnLocalSubtitlePickerClosed(val resumePlayback: Boolean) : PlayerEvent()
     data class OnUploadLocalSubtitle(val name: String, val bytes: ByteArray) : PlayerEvent()
+    /** V1.9: opens/refreshes the online search; reuses results for the same media unless [forceRefresh]. */
+    data class OnOpenSubtitleSearch(val forceRefresh: Boolean = false) : PlayerEvent()
+    /** V1.9: re-runs the search with user-typed title/year/season/episode (files without ids). */
+    data class OnEditSubtitleSearch(
+        val title: String?,
+        val year: Int?,
+        val season: Int?,
+        val episode: Int?
+    ) : PlayerEvent()
+    data class OnDownloadSubtitleSearchResult(
+        val result: com.nuvio.tv.core.subtitles.search.SubtitleSearchResult
+    ) : PlayerEvent()
     data class OnSetPlaybackSpeed(val speed: Float) : PlayerEvent()
     data object OnToggleControls : PlayerEvent()
     data object OnShowAudioOverlay : PlayerEvent()

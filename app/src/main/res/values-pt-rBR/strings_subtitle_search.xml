@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Busca de legendas online: nomes das fontes -->
+    <string name="subtitle_search_provider_opensubtitles">OpenSubtitles.com</string>
+    <string name="subtitle_search_provider_opensubtitles_v3">OpenSubtitles (Stremio)</string>
+    <string name="subtitle_search_provider_subdl">SubDL</string>
+    <string name="subtitle_search_provider_addons">Complementos do Stremio</string>
+    <string name="subtitle_search_opensubtitles_credit">Legendas fornecidas por OpenSubtitles.com</string>
+
+    <!-- Busca de legendas online: erros -->
+    <string name="subtitle_search_error_timeout">Tempo esgotado</string>
+    <string name="subtitle_search_error_network">Sem conexão com o servidor</string>
+    <string name="subtitle_search_error_http">Erro no servidor (%1$d)</string>
+    <string name="subtitle_search_error_bad_response">Resposta inesperada do servidor</string>
+    <string name="subtitle_search_error_server_message">O servidor respondeu: %1$s</string>
+    <string name="subtitle_search_error_no_key">Chave de API não configurada</string>
+    <string name="subtitle_search_error_invalid_key">Chave de API recusada. Confira a chave em Fontes de legendas online.</string>
+    <string name="subtitle_search_error_login_failed">Falha no login do OpenSubtitles. Confira o usuário e a senha.</string>
+    <string name="subtitle_search_error_password_lost">Não foi possível ler a senha salva do OpenSubtitles. Digite-a novamente.</string>
+    <string name="subtitle_search_error_rate_limited">Muitas solicitações. Tente de novo em alguns segundos.</string>
+    <string name="subtitle_search_error_quota_anonymous">Limite de downloads do OpenSubtitles atingido (5 por dia sem conta). Entre com uma conta gratuita do OpenSubtitles em Fontes de legendas online para ter 20 por dia, ou tente de novo em %1$s.</string>
+    <string name="subtitle_search_error_quota_anonymous_no_reset">Limite de downloads do OpenSubtitles atingido (5 por dia sem conta). Entre com uma conta gratuita do OpenSubtitles em Fontes de legendas online para ter 20 por dia, ou tente de novo amanhã.</string>
+    <string name="subtitle_search_error_quota_logged_in">Limite diário de downloads do OpenSubtitles atingido. Ele é renovado em %1$s.</string>
+    <string name="subtitle_search_error_quota_logged_in_no_reset">Limite diário de downloads do OpenSubtitles atingido. Tente de novo amanhã.</string>
+    <string name="subtitle_search_error_subdl_quota">Limite diário de downloads do SubDL atingido. Tente de novo amanhã.</string>
+    <string name="subtitle_search_error_download_failed">Não foi possível baixar esta legenda</string>
+    <string name="subtitle_search_error_not_found">Esta legenda não está mais disponível</string>
+    <string name="subtitle_search_error_too_large">O arquivo de legenda é grande demais</string>
+    <string name="subtitle_search_error_empty_archive">O arquivo compactado não contém nenhuma legenda</string>
+    <string name="subtitle_search_error_episode_missing">Este pacote de legendas não inclui o episódio atual</string>
+    <string name="subtitle_search_error_invalid_file">O arquivo baixado não é uma legenda válida</string>
+
+    <!-- Fontes de legendas online: resultado do teste de conexão -->
+    <string name="subtitle_search_test_os_anonymous">Chave de API OK. Sem conta, você pode baixar 5 legendas por dia.</string>
+    <string name="subtitle_search_test_os_logged_in">Conectado como %1$s. Downloads restantes hoje: %2$d de %3$d.</string>
+    <string name="subtitle_search_test_os_logged_in_basic">Conectado como %1$s.</string>
+    <string name="subtitle_search_test_subdl_ok">Chave do SubDL OK.</string>
+</resources>

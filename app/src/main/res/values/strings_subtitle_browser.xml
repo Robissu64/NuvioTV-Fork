@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subtitle_browser_title">Subtitle file</string>
+    <string name="subtitle_browser_tab_suggested">Suggested</string>
+    <string name="subtitle_browser_tab_browse">Browse folders</string>
+    <string name="subtitle_browser_send_from_phone">Send from phone</string>
+    <string name="subtitle_browser_all_files_access">Allow access to all files</string>
+    <string name="subtitle_browser_refresh">Refresh</string>
+    <string name="subtitle_browser_close">Close</string>
+    <string name="subtitle_browser_permission_rationale">To list subtitle files (.srt, .vtt, .ass, .ssa) saved on this TV or on a USB drive, Nuvio needs permission to read your files. Nothing is uploaded or changed.</string>
+    <string name="subtitle_browser_permission_allow">Allow access</string>
+    <string name="subtitle_browser_permission_retry">Try again</string>
+    <string name="subtitle_browser_permission_denied">Access to files was denied. Allow it in the Android settings, or send the subtitle from your phone.</string>
+    <string name="subtitle_browser_open_app_settings">Open app settings</string>
+    <string name="subtitle_browser_settings_failed">Couldn\'t open the settings on this TV.</string>
+    <string name="subtitle_browser_loading">Looking for subtitles…</string>
+    <string name="subtitle_browser_loading_folder">Opening folder…</string>
+    <string name="subtitle_browser_suggested_empty">No subtitle files (.srt, .vtt, .ass, .ssa) were found on this TV or on USB drives.</string>
+    <string name="subtitle_browser_no_roots">No storage found. Connect a USB drive or send the subtitle from your phone.</string>
+    <string name="subtitle_browser_folder_empty">No subtitle files or folders here.</string>
+    <string name="subtitle_browser_folder_unreadable">This folder can\'t be opened.</string>
+    <string name="subtitle_browser_hidden_hint">Some files may be hidden by Android. Use Send from phone, or grant full access via ADB:\n%1$s</string>
+    <string name="subtitle_browser_truncated">Showing the first %1$d items.</string>
+    <string name="subtitle_browser_parent_folder">Parent folder</string>
+    <string name="subtitle_browser_folder">Folder</string>
+    <string name="subtitle_browser_internal_storage">Internal storage</string>
+    <string name="subtitle_browser_usb_drive">USB drive</string>
+</resources>

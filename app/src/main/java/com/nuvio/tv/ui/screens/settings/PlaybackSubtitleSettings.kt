@@ -20,9 +20,14 @@ import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -157,6 +162,22 @@ internal fun LazyListScope.subtitleSettingsItems(
             onFocused = onItemFocused,
             enabled = enabled
         )
+    }
+
+    item(key = "subtitle_online_sources") {
+        // Self-contained entry: the sources screen is a dialog owned by this row.
+        var showOnlineSources by remember { mutableStateOf(false) }
+        NavigationSettingsItem(
+            icon = Icons.Default.Search,
+            title = stringResource(R.string.subsrc_entry_title),
+            subtitle = stringResource(R.string.subsrc_entry_subtitle),
+            onClick = { showOnlineSources = true },
+            onFocused = onItemFocused,
+            enabled = enabled
+        )
+        if (showOnlineSources) {
+            SubtitleSourcesSettingsDialog(onDismiss = { showOnlineSources = false })
+        }
     }
 
     item(key = "subtitle_strip_sdh") {

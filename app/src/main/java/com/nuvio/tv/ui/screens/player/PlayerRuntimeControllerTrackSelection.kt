@@ -753,9 +753,15 @@ internal fun PlayerRuntimeController.persistTrackPreference() {
     // earlier audio/subtitle choices. See issue #1063.
     val pref = currentTrackPreferenceForPersistence()
     val audio = pref.audio
-    val subtitle = pref.subtitle.takeUnless {
+    val prefSubtitleIsLocal = pref.subtitle.let {
         it is PlayerRuntimeController.RememberedSubtitleSelection.Addon && it.id.startsWith("local:")
     }
+    val subtitle = pref.subtitle.takeUnless { prefSubtitleIsLocal }
+    // V1.9: a local/downloaded subtitle is per file/episode and never persisted per title;
+    // while one is active (picked or restored), keep the saved per-title subtitle fields
+    // instead of erasing them with null.
+    val keepStoredSubtitle = subtitle == null &&
+        (prefSubtitleIsLocal || _uiState.value.selectedAddonSubtitle?.isLocal == true)
     val persisted = com.nuvio.tv.data.local.PersistedTrackPreference(
         subtitleType = when (subtitle) {
             is PlayerRuntimeController.RememberedSubtitleSelection.Internal -> "INTERNAL"
@@ -778,7 +784,30 @@ internal fun PlayerRuntimeController.persistTrackPreference() {
         audioName = audio?.name,
         audioTrackId = audio?.trackId
     )
-    scope.launch { trackPreferenceDataStore.save(id, persisted) }
+    scope.launch {
+        val toSave = if (keepStoredSubtitle) {
+            val stored = try {
+                trackPreferenceDataStore.load(id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            persisted.copy(
+                subtitleType = stored?.subtitleType,
+                subtitleLanguage = stored?.subtitleLanguage,
+                subtitleName = stored?.subtitleName,
+                subtitleTrackId = stored?.subtitleTrackId,
+                subtitleIsForced = stored?.subtitleIsForced,
+                addonSubtitleId = stored?.addonSubtitleId,
+                addonSubtitleUrl = stored?.addonSubtitleUrl,
+                addonSubtitleAddonName = stored?.addonSubtitleAddonName
+            )
+        } else {
+            persisted
+        }
+        trackPreferenceDataStore.save(id, toSave)
+    }
     // Subtitle delay is keyed per-videoId (not per-contentId) because a delay
     // calibrated against one episode release rarely applies to the next
     // episode. Scoping it to the exact video prevents cross-episode leakage.

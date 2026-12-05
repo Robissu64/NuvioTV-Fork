@@ -177,6 +177,16 @@ fun PlayerScreen(
     var subtitlePickerOpen by rememberSaveable { mutableStateOf(false) }
     var resumeAfterSubtitlePicker by rememberSaveable { mutableStateOf(false) }
     var showSubtitleTransfer by remember(uiState.currentStreamUrl, uiState.currentVideoId) { mutableStateOf(false) }
+    // V1.9: online search and TV storage / USB browser, both opened from the subtitle panel.
+    var showSubtitleSearch by remember(uiState.currentStreamUrl, uiState.currentVideoId) { mutableStateOf(false) }
+    var showSubtitleBrowser by remember(uiState.currentStreamUrl, uiState.currentVideoId) { mutableStateOf(false) }
+    var resumeAfterSubtitleBrowser by remember { mutableStateOf(false) }
+    var subtitleBrowserPausedActivity by remember { mutableStateOf(false) }
+    var subtitleBrowserPausedPlayback by remember { mutableStateOf(false) }
+    val latestShowSubtitleBrowser by rememberUpdatedState(showSubtitleBrowser)
+    val systemSubtitlePickerAvailable = remember(context) {
+        com.nuvio.tv.core.subtitles.storage.SystemSubtitlePicker.hasRealDocumentPicker(context)
+    }
     val latestPlaying by rememberUpdatedState(uiState.isPlaying)
     val resumeFromSubtitlePicker = {
         subtitlePickerOpen = false
@@ -329,6 +339,9 @@ fun PlayerScreen(
             returnToDetailsFromEndPrompt()
         } else if (uiState.error != null) {
             exitPlayerFromError()
+        } else if (showSubtitleTransfer) {
+            // V1.9: the phone QR sits over the subtitle panel; Back returns to the panel.
+            showSubtitleTransfer = false
         } else if (uiState.showAudioOverlay || uiState.showSubtitleOverlay) {
             viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay)
         } else if (uiState.showStreamInfoOverlay) {
@@ -431,6 +444,9 @@ fun PlayerScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
+                    // V1.9: the storage permission prompt pauses the activity; resume
+                    // playback when the browser closes (see closeSubtitleBrowser).
+                    if (latestShowSubtitleBrowser) subtitleBrowserPausedActivity = true
                     viewModel.pauseForLifecycle()
                 }
                 Lifecycle.Event.ON_RESUME -> {
@@ -1761,8 +1777,65 @@ fun PlayerScreen(
                 )
             }
         }
+        // V1.9: the storage browser pauses playback while open; closing it resumes it if
+        // it was playing (also when the permission prompt paused the activity meanwhile).
+        val closeSubtitleBrowser = {
+            showSubtitleBrowser = false
+            if (subtitleBrowserPausedActivity) {
+                subtitleBrowserPausedActivity = false
+                viewModel.onEvent(PlayerEvent.OnLocalSubtitlePickerClosed(resumeAfterSubtitleBrowser))
+            } else if (subtitleBrowserPausedPlayback && resumeAfterSubtitleBrowser && !uiState.isPlaying) {
+                viewModel.onEvent(PlayerEvent.OnPlayPause)
+            }
+            subtitleBrowserPausedPlayback = false
+            resumeAfterSubtitleBrowser = false
+        }
+        if (showSubtitleBrowser) {
+            val browserHint = remember(
+                uiState.streamInfoData?.filename,
+                uiState.contentName,
+                uiState.title,
+                uiState.currentSeason,
+                uiState.currentEpisode
+            ) {
+                uiState.streamInfoData?.filename?.takeIf { it.isNotBlank() } ?: run {
+                    val name = listOfNotNull(uiState.contentName, uiState.title.takeIf { it.isNotBlank() })
+                        .firstOrNull()
+                    val season = uiState.currentSeason
+                    val episode = uiState.currentEpisode
+                    val episodeTag = if (season != null && episode != null) {
+                        String.format(Locale.ROOT, " S%02dE%02d", season, episode)
+                    } else {
+                        ""
+                    }
+                    name?.let { it + episodeTag }
+                }
+            }
+            SubtitleFileBrowserOverlay(
+                onPick = { uri, displayName ->
+                    closeSubtitleBrowser()
+                    viewModel.onEvent(PlayerEvent.OnSelectLocalSubtitle(uri, displayName))
+                },
+                onDismiss = { closeSubtitleBrowser() },
+                onSendFromPhone = {
+                    closeSubtitleBrowser()
+                    showSubtitleTransfer = true
+                },
+                mediaNameHint = browserHint
+            )
+        }
+        if (showSubtitleSearch) {
+            SubtitleSearchPanel(
+                state = uiState.subtitleSearch,
+                onEvent = { viewModel.onEvent(it) },
+                onDismiss = { showSubtitleSearch = false }
+            )
+        }
         SubtitleSelectionOverlay(
-            visible = uiState.showSubtitleOverlay,
+            // V1.9: hidden (not dismissed) while one of its sub-screens is open; it
+            // re-opens on the current selection when they close.
+            visible = uiState.showSubtitleOverlay && !showSubtitleSearch && !showSubtitleBrowser &&
+                !showSubtitleTransfer,
             internalTracks = uiState.subtitleTracks,
             selectedInternalIndex = uiState.selectedSubtitleTrackIndex,
             addonSubtitles = uiState.addonSubtitles,
@@ -1781,6 +1854,18 @@ fun PlayerScreen(
             isImportingLocalSubtitle = uiState.isImportingLocalSubtitle,
             localSubtitleError = uiState.localSubtitleError,
             onEvent = { viewModel.onEvent(it) },
+            onSearchOnline = { showSubtitleSearch = true },
+            onBrowseStorage = {
+                resumeAfterSubtitleBrowser = uiState.isPlaying
+                subtitleBrowserPausedActivity = false
+                subtitleBrowserPausedPlayback = false
+                if (uiState.isPlaying) {
+                    subtitleBrowserPausedPlayback = true
+                    viewModel.onEvent(PlayerEvent.OnPlayPause)
+                }
+                showSubtitleBrowser = true
+            },
+            systemPickerAvailable = systemSubtitlePickerAvailable,
             onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay) },
             modifier = Modifier
                 .fillMaxSize()
@@ -2330,7 +2415,6 @@ private fun PlayerControlsOverlay(
         ) {
             val skipIntroVisible = uiState.activeSkipInterval != null
             val hasEpisodeContext = uiState.currentSeason != null && uiState.currentEpisode != null
-            val hasSubtitleControl = uiState.subtitleTracks.isNotEmpty() || uiState.addonSubtitles.isNotEmpty()
             val hasAudioControl = uiState.audioTracks.isNotEmpty()
             val showNextEpisodeButton = uiState.nextEpisode?.hasAired == true &&
                 (uiState.postPlayMode as? PostPlayMode.AutoPlay)?.let {
@@ -2441,7 +2525,9 @@ private fun PlayerControlsOverlay(
                             onFocused = onResetHideTimer
                         )
                         }
-                        if (hasSubtitleControl) {
+                        // V1.9: always shown. The panel is also where subtitles are added
+                        // (online search, TV storage/USB, phone), so files without
+                        // embedded text tracks must still reach it.
                         ControlButton(
                             icon = Icons.Default.Chat,
                             contentDescription = stringResource(R.string.cd_subtitles),
@@ -2450,7 +2536,6 @@ private fun PlayerControlsOverlay(
                             onUpKey = onHideControls,
                             onFocused = onResetHideTimer
                         )
-                        }
                         ControlButton(
                             icon = Icons.Default.Cloud,
                             contentDescription = stringResource(R.string.cd_sources),

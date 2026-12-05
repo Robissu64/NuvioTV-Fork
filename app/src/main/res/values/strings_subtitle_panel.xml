@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- V1.9 subtitle panel: ways to add a subtitle -->
+    <string name="subtitle_panel_search_online">Search subtitles online</string>
+    <string name="subtitle_panel_from_storage">From TV storage / USB</string>
+    <string name="subtitle_panel_from_phone">Send from phone (QR)</string>
+    <string name="subtitle_panel_system_picker">Use system file picker</string>
+    <string name="subtitle_panel_empty">This video has no subtitles yet. Search online, pick a file from the TV or a USB drive, or send one from your phone.</string>
+    <string name="subtitle_panel_filter_fallback">None of your preferred languages is available, so all languages are shown.</string>
+
+    <!-- V1.9 online subtitle search panel -->
+    <string name="subtitle_panel_search_title">Search subtitles online</string>
+    <string name="subtitle_panel_search_edit">Edit search</string>
+    <string name="subtitle_panel_search_again">Search again</string>
+    <string name="subtitle_panel_search_setup_opensubtitles">Set up OpenSubtitles.com for more %1$s results</string>
+    <string name="subtitle_panel_search_searching">Searching…</string>
+    <string name="subtitle_panel_search_provider_running">%1$s: searching…</string>
+    <string name="subtitle_panel_search_provider_done">%1$s: %2$d found</string>
+    <string name="subtitle_panel_search_provider_failed">%1$s: %2$s</string>
+    <string name="subtitle_panel_search_no_sources">No subtitle source can search this video. Set up OpenSubtitles.com or edit the search.</string>
+    <string name="subtitle_panel_search_no_results">No subtitles found. Try editing the search.</string>
+    <string name="subtitle_panel_search_no_preferred">No subtitles in your languages yet.</string>
+    <string name="subtitle_panel_search_show_all">Show all languages (%1$d more)</string>
+    <string name="subtitle_panel_search_show_preferred">Show only my languages</string>
+    <string name="subtitle_panel_search_badge_hash">✓ matches this file</string>
+    <string name="subtitle_panel_search_badge_hi">HI</string>
+    <string name="subtitle_panel_search_badge_ai">AI</string>
+    <string name="subtitle_panel_search_downloads">%1$s downloads</string>
+    <string name="subtitle_panel_search_downloading">Downloading…</string>
+    <string name="subtitle_panel_search_applied">Applied</string>
+    <string name="subtitle_panel_search_failed">Failed</string>
+    <string name="subtitle_panel_search_download_error">Could not apply this subtitle.</string>
+    <string name="subtitle_panel_search_untitled">Untitled video</string>
+
+    <!-- V1.9 edit search dialog -->
+    <string name="subtitle_panel_search_edit_title">Edit search</string>
+    <string name="subtitle_panel_search_edit_subtitle">Change what is searched. Useful for files opened without movie or episode details.</string>
+    <string name="subtitle_panel_search_field_title">Title</string>
+    <string name="subtitle_panel_search_field_year">Year</string>
+    <string name="subtitle_panel_search_field_season">Season</string>
+    <string name="subtitle_panel_search_field_episode">Episode</string>
+    <string name="subtitle_panel_search_edit_hint">Leave season and episode empty for a movie.</string>
+    <string name="subtitle_panel_search_action_search">Search</string>
+</resources>

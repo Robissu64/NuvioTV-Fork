@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Online subtitle sources: settings entry and dialog -->
+    <string name="subsrc_entry_title">Fontes de legendas online</string>
+    <string name="subsrc_entry_subtitle">OpenSubtitles.com, OpenSubtitles v3, SubDL e addons instalados</string>
+    <string name="subsrc_dialog_subtitle">Onde o player procura legendas na internet. O OpenSubtitles v3 funciona sem nenhuma configuração.</string>
+    <string name="subsrc_phone_setup_title">Configurar pelo celular</string>
+    <string name="subsrc_phone_setup_subtitle">Leia um QR code e digite as chaves e o login no celular</string>
+    <string name="subsrc_not_set">Não definido</string>
+    <string name="subsrc_credit_opensubtitles">Legendas fornecidas por OpenSubtitles.com</string>
+
+    <string name="subsrc_section_opensubtitles">OpenSubtitles.com</string>
+    <string name="subsrc_os_help">Chave de API grátis: entre em opensubtitles.com, abra seu perfil → API consumers → New consumer e copie a chave. Com login de uma conta grátis o limite sobe de 5 para 20 downloads por dia.</string>
+    <string name="subsrc_os_enable_title">Usar OpenSubtitles.com</string>
+    <string name="subsrc_api_key_title">Chave de API</string>
+    <string name="subsrc_os_api_key_subtitle">Obrigatória para o OpenSubtitles.com</string>
+    <string name="subsrc_username_title">Usuário</string>
+    <string name="subsrc_username_subtitle">Opcional: 20 downloads por dia em vez de 5</string>
+    <string name="subsrc_password_title">Senha</string>
+    <string name="subsrc_password_subtitle">Guardada criptografada nesta TV</string>
+    <string name="subsrc_test_title">Testar conexão</string>
+    <string name="subsrc_test_hint">Verifica a chave e o login e mostra quantos downloads restam</string>
+    <string name="subsrc_subdl_test_hint">Verifica a chave do SubDL</string>
+    <string name="subsrc_test_needs_key">Informe a chave de API primeiro</string>
+    <string name="subsrc_testing">Testando…</string>
+    <string name="subsrc_logout_title">Sair da conta</string>
+    <string name="subsrc_logout_subtitle">Remove o login salvo do OpenSubtitles.com</string>
+    <string name="subsrc_status_not_configured">Não configurado</string>
+    <string name="subsrc_status_key_only">Chave definida (sem login)</string>
+    <string name="subsrc_status_key_set">Chave definida</string>
+    <string name="subsrc_status_logged_in">Conectado como %1$s</string>
+
+    <string name="subsrc_section_v3">OpenSubtitles v3 (Stremio)</string>
+    <string name="subsrc_v3_enable_title">Usar OpenSubtitles v3</string>
+    <string name="subsrc_v3_enable_subtitle">Não precisa de chave. Depende do código IMDb, então não funciona com arquivos abertos por outros apps.</string>
+
+    <string name="subsrc_section_subdl">SubDL</string>
+    <string name="subsrc_subdl_help">Chave de API grátis: crie uma conta em subdl.com, abra o painel da conta → API e copie a chave.</string>
+    <string name="subsrc_subdl_enable_title">Usar SubDL</string>
+    <string name="subsrc_subdl_enable_subtitle">Precisa da sua própria chave de API grátis</string>
+    <string name="subsrc_subdl_api_key_subtitle">Obrigatória para o SubDL</string>
+
+    <string name="subsrc_section_addons">Addons do Stremio</string>
+    <string name="subsrc_addons_enable_title">Addons de legenda instalados</string>
+    <string name="subsrc_addons_enable_subtitle">Também lista as legendas dos addons de legenda que você instalou</string>
+
+    <!-- Text entry dialogs -->
+    <string name="subsrc_key_dialog_os_title">Chave de API do OpenSubtitles.com</string>
+    <string name="subsrc_key_dialog_subdl_title">Chave de API do SubDL</string>
+    <string name="subsrc_key_placeholder">Digite ou cole a chave</string>
+    <string name="subsrc_key_invalid">A chave tem caracteres inválidos ou é longa demais</string>
+    <string name="subsrc_login_dialog_title">Login do OpenSubtitles.com</string>
+    <string name="subsrc_login_dialog_subtitle">Opcional. Use o nome de usuário da sua conta no opensubtitles.com. Deixe o usuário em branco para remover o login.</string>
+    <string name="subsrc_username_placeholder">Usuário</string>
+    <string name="subsrc_password_placeholder">Senha</string>
+    <string name="subsrc_password_keep_placeholder">Deixe em branco para manter a senha salva</string>
+    <string name="subsrc_login_password_required">Digite a senha</string>
+    <string name="subsrc_login_too_long">O usuário ou a senha é longo demais</string>
+
+    <!-- Phone setup overlay -->
+    <string name="subsrc_phone_loading">Iniciando…</string>
+    <string name="subsrc_phone_instruction">Leia o QR code com o celular (na mesma rede Wi-Fi) e preencha as chaves. Campos em branco mantêm os valores atuais.</string>
+    <string name="subsrc_phone_expired">A página de configuração expirou. Feche e abra de novo.</string>
+    <string name="subsrc_phone_error">Não foi possível abrir a página de configuração. Verifique se a TV está conectada à rede.</string>
+    <string name="subsrc_phone_saved">Salvo na TV.</string>
+    <string name="subsrc_phone_saved_testing">Salvo na TV. Testando o OpenSubtitles.com…</string>
+    <string name="subsrc_phone_saved_result">Salvo na TV. OpenSubtitles.com: %1$s</string>
+
+    <!-- Phone web page -->
+    <string name="subsrc_web_title">Fontes de legendas do Nuvio</string>
+    <string name="subsrc_web_intro">Preencha só o que quiser mudar. Campos em branco mantêm os valores atuais.</string>
+    <string name="subsrc_web_os_key">Chave de API do OpenSubtitles.com</string>
+    <string name="subsrc_web_os_key_help">opensubtitles.com → perfil → API consumers → New consumer</string>
+    <string name="subsrc_web_key_set_placeholder">Salva – deixe em branco para manter</string>
+    <string name="subsrc_web_key_unset_placeholder">Não definida</string>
+    <string name="subsrc_web_os_user">Usuário do OpenSubtitles.com (opcional)</string>
+    <string name="subsrc_web_os_pass">Senha do OpenSubtitles.com</string>
+    <string name="subsrc_web_pass_set_placeholder">Salva – deixe em branco para manter</string>
+    <string name="subsrc_web_clear_login">Remover o login salvo</string>
+    <string name="subsrc_web_subdl_key">Chave de API do SubDL (opcional)</string>
+    <string name="subsrc_web_subdl_help">subdl.com → painel da conta → API</string>
+    <string name="subsrc_web_save">Salvar na TV</string>
+    <string name="subsrc_web_saved">Salvo. Pode voltar para a TV.</string>
+    <string name="subsrc_web_error">Não foi possível salvar. Confira os campos e tente de novo.</string>
+    <string name="subsrc_web_invalid_key">Chave inválida: use só letras e números.</string>
+    <string name="subsrc_web_password_required">Digite a senha desse usuário.</string>
+    <string name="subsrc_web_username_required">Digite o usuário.</string>
+    <string name="subsrc_web_too_long">Um dos campos é longo demais.</string>
+    <string name="subsrc_web_expired">Esta página expirou. Abra a configuração de novo na TV.</string>
+</resources>

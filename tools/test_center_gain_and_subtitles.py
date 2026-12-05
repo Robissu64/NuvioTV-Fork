@@ -27,6 +27,15 @@ units = [
     ('core/player', 'SubtitleCharsetDetector'),
     ('core/player', 'SubtitleVisibility'),
     ('core/server', 'LocalSubtitleTransferServer'),
+    ('core/subtitles/search', 'ReleaseNameParser'),
+    ('core/subtitles/search', 'SubtitleLanguageCodes'),
+    ('core/subtitles/search', 'SubtitleRanking'),
+    ('core/subtitles/search', 'SubtitleArchive'),
+    ('core/subtitles/search', 'SubtitleQueryIds'),
+]
+# Sources compiled alongside the units above that have no test of their own.
+support_sources = [
+    ('core/subtitles/search', 'SubtitleSearchModels'),
 ]
 sources, tests = [], []
 for folder, name in units:
@@ -35,6 +44,8 @@ for folder, name in units:
         root / f'app/src/test/java/com/nuvio/tv/{folder}/{name}Test.kt',
     ])
     tests.append('com.nuvio.tv.' + folder.replace('/', '.') + '.' + name + 'Test')
+for folder, name in support_sources:
+    sources.append(root / f'app/src/main/java/com/nuvio/tv/{folder}/{name}.kt')
 subprocess.run([str(java), '-cp', classpath, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
                 '-no-stdlib', '-no-reflect', '-classpath', classpath, '-jvm-target', '11',
                 '-d', str(classes), *map(str, sources)], check=True)

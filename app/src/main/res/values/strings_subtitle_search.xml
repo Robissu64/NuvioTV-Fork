@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Online subtitle search: source names -->
+    <string name="subtitle_search_provider_opensubtitles">OpenSubtitles.com</string>
+    <string name="subtitle_search_provider_opensubtitles_v3">OpenSubtitles (Stremio)</string>
+    <string name="subtitle_search_provider_subdl">SubDL</string>
+    <string name="subtitle_search_provider_addons">Stremio add-ons</string>
+    <!-- Required by the OpenSubtitles.com terms wherever its results are listed -->
+    <string name="subtitle_search_opensubtitles_credit">Subtitles provided by OpenSubtitles.com</string>
+
+    <!-- Online subtitle search: errors (short, shown next to a source or after a failed download) -->
+    <string name="subtitle_search_error_timeout">Timed out</string>
+    <string name="subtitle_search_error_network">No connection to the server</string>
+    <string name="subtitle_search_error_http">Server error (%1$d)</string>
+    <string name="subtitle_search_error_bad_response">Unexpected response from the server</string>
+    <string name="subtitle_search_error_server_message">Server said: %1$s</string>
+    <string name="subtitle_search_error_no_key">API key not set</string>
+    <string name="subtitle_search_error_invalid_key">API key rejected. Check the key in Online subtitle sources.</string>
+    <string name="subtitle_search_error_login_failed">OpenSubtitles login failed. Check the username and password.</string>
+    <string name="subtitle_search_error_password_lost">The saved OpenSubtitles password can no longer be read. Enter it again.</string>
+    <string name="subtitle_search_error_rate_limited">Too many requests. Try again in a few seconds.</string>
+    <string name="subtitle_search_error_quota_anonymous">OpenSubtitles download limit reached (5 per day without an account). Log in with a free OpenSubtitles account in Online subtitle sources to get 20 per day, or try again in %1$s.</string>
+    <string name="subtitle_search_error_quota_anonymous_no_reset">OpenSubtitles download limit reached (5 per day without an account). Log in with a free OpenSubtitles account in Online subtitle sources to get 20 per day, or try again tomorrow.</string>
+    <string name="subtitle_search_error_quota_logged_in">OpenSubtitles daily download limit reached. It resets in %1$s.</string>
+    <string name="subtitle_search_error_quota_logged_in_no_reset">OpenSubtitles daily download limit reached. Try again tomorrow.</string>
+    <string name="subtitle_search_error_subdl_quota">SubDL daily download limit reached. Try again tomorrow.</string>
+    <string name="subtitle_search_error_download_failed">Could not download this subtitle</string>
+    <string name="subtitle_search_error_not_found">This subtitle is no longer available</string>
+    <string name="subtitle_search_error_too_large">The subtitle file is too large</string>
+    <string name="subtitle_search_error_empty_archive">The archive does not contain a subtitle file</string>
+    <string name="subtitle_search_error_episode_missing">This subtitle pack does not include the current episode</string>
+    <string name="subtitle_search_error_invalid_file">The downloaded file is not a valid subtitle</string>
+
+    <!-- Online subtitle sources: connection test results -->
+    <string name="subtitle_search_test_os_anonymous">API key OK. Without an account you can download 5 subtitles per day.</string>
+    <string name="subtitle_search_test_os_logged_in">Logged in as %1$s. Downloads left today: %2$d of %3$d.</string>
+    <string name="subtitle_search_test_os_logged_in_basic">Logged in as %1$s.</string>
+    <string name="subtitle_search_test_subdl_ok">SubDL key OK.</string>
+</resources>

@@ -102,6 +102,9 @@ class PlayerRuntimeController(
     internal val debridSettingsDataStore: com.nuvio.tv.data.local.DebridSettingsDataStore,
     internal val playbackIssueReportRepository: PlaybackIssueReportRepository,
     internal val tvRecommendationManager: com.nuvio.tv.core.recommendations.TvRecommendationManager,
+    // V1.9: online subtitle search (OpenSubtitles.com, OpenSubtitles v3, SubDL, addons).
+    internal val subtitleSearchService: com.nuvio.tv.core.subtitles.search.SubtitleSearchService,
+    internal val subtitleSourceSettingsStore: com.nuvio.tv.core.subtitles.sources.SubtitleSourceSettingsStore,
     internal val profileId: Int,
     savedStateHandle: SavedStateHandle,
     internal val scope: CoroutineScope
@@ -258,6 +261,27 @@ class PlayerRuntimeController(
             ?.forEach { it.deleteRecursively() }
         java.io.File(root, java.util.UUID.randomUUID().toString()).also { it.mkdirs() }
     }
+
+    // V1.9: online subtitle search and persistent downloaded subtitles
+    // (PlayerRuntimeControllerSubtitleSearch.kt).
+    internal var subtitleSearchJob: Job? = null
+    internal var subtitleSearchGeneration: Int = 0
+    internal var subtitleDownloadJob: Job? = null
+    internal var subtitleSearchSourcesSignature: Int? = null
+    /** Stream URL the search already tried to hash (success or not): not retried per search. */
+    internal var subtitleSearchHashAttemptedUrl: String? = null
+    internal val downloadedSubtitleStore: DownloadedSubtitleStore by lazy {
+        DownloadedSubtitleStore(java.io.File(context.filesDir, "subtitle_downloads"))
+    }
+    /** Downloaded subtitle chosen earlier for this media, applied once the player is ready. */
+    internal var pendingDownloadedSubtitleRestore: Subtitle? = null
+    internal var downloadedSubtitleRestoreSessionKey: String? = null
+    /**
+     * True once the restore above was applied for the current stream: the restored choice
+     * counts as explicit (auto-select and the per-title persisted subtitle stay out) until
+     * a new stream/episode or a real user choice.
+     */
+    internal var downloadedSubtitleRestoredForStream: Boolean = false
 
     init {
         val initialPlaybackRequest = PlayerMediaSourceFactory.normalizePlaybackRequest(

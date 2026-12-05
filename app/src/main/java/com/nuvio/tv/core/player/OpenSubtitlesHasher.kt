@@ -31,7 +31,9 @@ object OpenSubtitlesHasher {
 
             var hash = fileSize
             hash += readChunkSum(url, headers, offset = 0, length = CHUNK_SIZE, client = client)
+                ?: return@withContext null
             hash += readChunkSum(url, headers, offset = fileSize - CHUNK_SIZE, length = CHUNK_SIZE, client = client)
+                ?: return@withContext null
 
             Result(
                 hash = "%016x".format(hash),
@@ -95,7 +97,7 @@ object OpenSubtitlesHasher {
         offset: Long,
         length: Long,
         client: OkHttpClient
-    ): Long {
+    ): Long? {
         val requestBuilder = Request.Builder()
             .url(url)
             .get()
@@ -111,8 +113,12 @@ object OpenSubtitlesHasher {
 
         val request = requestBuilder.build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful && response.code != 206) return 0L
-            val stream: InputStream = response.body?.byteStream() ?: return 0L
+            // Only a real partial response carries the requested bytes. A 200 means
+            // the server ignored Range and is sending the file from byte 0, so the
+            // tail sum would be computed over the wrong bytes: no hash at all is
+            // better than a wrong one (wrong hashes return wrong subtitles).
+            if (!isRequestedRange(response.code, response.header("Content-Range"), offset)) return null
+            val stream: InputStream = response.body?.byteStream() ?: return null
             val buf = ByteArray(LONG_SIZE)
             var sum = 0L
             var remaining = length
@@ -123,12 +129,24 @@ object OpenSubtitlesHasher {
                     if (n < 0) break
                     read += n
                 }
-                if (read < LONG_SIZE) break
+                if (read < LONG_SIZE) return null
                 sum += buf.toLongLE()
                 remaining -= LONG_SIZE
             }
             return sum
         }
+    }
+
+    /**
+     * True only for HTTP 206 whose Content-Range (when present) starts at
+     * [offset]. Anything else - notably 200 for an ignored Range - is rejected.
+     */
+    internal fun isRequestedRange(code: Int, contentRange: String?, offset: Long): Boolean {
+        if (code != 206) return false
+        if (contentRange.isNullOrBlank()) return true
+        val match = Regex("^\\s*bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)\\s*$", RegexOption.IGNORE_CASE)
+            .find(contentRange) ?: return false
+        return match.groupValues[1].toLongOrNull() == offset
     }
 
     private fun ByteArray.toLongLE(): Long {

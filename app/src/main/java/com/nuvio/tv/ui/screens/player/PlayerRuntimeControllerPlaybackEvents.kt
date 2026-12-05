@@ -1618,6 +1618,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             pendingAddonSubtitleTrackId = null
             pendingAudioSelectionAfterSubtitleRefresh = null
             resetSubtitleAutoSyncState()
+            rememberDownloadedSubtitleChoice(null)
             rememberInternalSubtitleSelection(event.index)
             selectSubtitleTrack(event.index)
             _uiState.update {
@@ -1643,6 +1644,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             pendingAddonSubtitleTrackId = null
             pendingAudioSelectionAfterSubtitleRefresh = null
             resetSubtitleAutoSyncState()
+            rememberDownloadedSubtitleChoice(null)
             rememberSubtitleDisabled()
             disableSubtitles()
             _uiState.update {
@@ -1657,7 +1659,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                 )
             }
         }
-        is PlayerEvent.OnSelectLocalSubtitle -> importLocalSubtitle(event.uri)
+        is PlayerEvent.OnSelectLocalSubtitle -> importLocalSubtitle(uri = event.uri, suppliedName = event.displayName)
         is PlayerEvent.OnLocalSubtitlePickerClosed -> {
             resumeForLifecycle()
             if (event.resumePlayback && !isPlaybackCurrentlyPlaying()) {
@@ -1665,6 +1667,9 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             }
         }
         is PlayerEvent.OnUploadLocalSubtitle -> importLocalSubtitle(suppliedName = event.name, suppliedBytes = event.bytes)
+        is PlayerEvent.OnOpenSubtitleSearch -> openSubtitleSearch(event.forceRefresh)
+        is PlayerEvent.OnEditSubtitleSearch -> editSubtitleSearch(event)
+        is PlayerEvent.OnDownloadSubtitleSearchResult -> downloadSubtitleSearchResult(event.result)
         is PlayerEvent.OnSelectAddonSubtitle -> {
             cancelLocalSubtitleImport()
             logSwitchTrace(
@@ -1672,6 +1677,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                 message = "addonId=${event.subtitle.id} addonLang=${event.subtitle.lang} addonName=${event.subtitle.addonName}"
             )
             autoSubtitleSelected = true
+            rememberDownloadedSubtitleChoice(event.subtitle)
             rememberAddonSubtitleSelection(event.subtitle)
             selectAddonSubtitle(event.subtitle)
             _uiState.update {
