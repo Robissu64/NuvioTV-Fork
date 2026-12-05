@@ -23,6 +23,14 @@
 - Arquivos novos: `PlayerRuntimeControllerSubtitleSearch.kt`, `PlayerRuntimeControllerSubtitleDownloads.kt`, `SubtitleSearchPanel.kt`, `strings_subtitle_panel.xml` (en e pt-BR). `PlayerViewModel.kt` passou a injetar `SubtitleSearchService` e `SubtitleSourceSettingsStore` no controller.
 - Não verificado: compilação; foco do D-pad entre Dialogs aninhados (busca → editar / setup por QR); momento da restauração no MPV com ASS (recarga do libass); interação da preferência de legenda salva por série com a escolha por episódio; limites reais do OpenSubtitles.com (5/20 por dia) e do SubDL; strings só em inglês e pt-BR.
 
+## V1.8.2 (1374) — PlayerScreen sem recomposição a cada tick, 02/12/2026 (Claude Code)
+
+- Medido na TCL C835 durante reprodução 4K HDR (Nuvio Teste 1373): o app usava 35–115% de CPU, e o JankStats registrava travadas de 63–113 ms em pares na tela do player, com os controles escondidos. Threads: `ExoPlayer:Playback` ~18%, `ExoPlayer:SimpleDecoder` (FFmpeg → mixer → AC-3) ~17%, `ExoPlayer:Loader` ~12%.
+- Causa das travadas: `startProgressUpdates()` publica o `playbackTimeline` a cada 500 ms, e o corpo do `PlayerScreen` lia `viewModel.playbackTimeline.collectAsState().value.isLive` em dois pontos (`PauseOverlay.showClock` e o `visible` do `SeekOverlayHost`). Ler `.value` na composição inscrevia a função inteira (todos os overlays) em cada tick: duas recomposições completas por segundo, só para um booleano.
+- Correção: o fluxo é coletado uma vez no topo e só `isLive` é derivado (`derivedStateOf`); o escopo do `PlayerScreen` só invalida quando `isLive` muda. Os leitores de posição continuam nos composables pequenos (`SeekOverlayHost` etc.), como antes. Nenhuma mudança de comportamento esperada.
+- Pendente de validação na TV: comparar o JankStats e o CPU do app durante a reprodução com os da 1373. A 1374 não foi entregue sozinha: a mesma correção entrou na V1.9 (1375) e segue na V2.0.
+- Outros pontos levantados na mesma análise e ainda não alterados: a rota AC-3 continua até o fim da sessão mesmo com o mixer neutro (CPU do SimpleDecoder); diagnósticos "shadow" (SNAP_TRACE/SNAP_GATE/recordProgressSnapshot) rodam no tick de 500 ms; a fonte de áudio externa (V1.8) usa um caminho de rede sem cache VOD, e houve ao menos um rebuffer (`Passthrough resync manually armed for rebuffer/recovery`) na sessão medida; o JankStats monta e registra a string completa da rota a cada travada também no build de teste. A TCL só expõe modos de 60/50 Hz ao Android, então o AFR não tem 24 Hz para conteúdo 24p.
+
 ## V1.8 / V1.8.1 (1372 / 1373) — áudio de outra fonte, 01/12/2026 (Claude Code)
 
 - Pedido do usuário: assistir o vídeo de uma fonte (ex.: 4K só em inglês) com o áudio de outra (ex.: 1080p dublado), sem baixar e remuxar por fora. Só ExoPlayer.
