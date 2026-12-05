@@ -2,6 +2,8 @@
 
 ## V1.9 (1375) — legendas: busca online, arquivos da TV/pendrive e celular, 04/12/2026 (Claude Code)
 
+- Inclui também a correção da V1.8.2 (1374, feita em outra sessão e ainda não commitada no `nuvio-test`): o `PlayerScreen` deriva só `isLive` do `playbackTimeline` (`derivedStateOf`) em vez de ler `.value` na composição, o que recompunha a tela inteira a cada tick de 500 ms.
+
 - Versão tvTest 1375 / `0.9.0-center-v1.9-subtitles`. Não compilada nesta rodada (feita sem Gradle); a primeira build pode ter erros de compilação a corrigir.
 - Botão de legenda: sempre aparece na barra do player (saiu o `hasSubtitleControl`). `isLoadingAddonSubtitles` volta a falso em todas as saídas de `fetchAddonSubtitles` (finally, cancelamento, nada a publicar). Se o filtro "só idiomas preferidos" esconderia todas as legendas de addon, mostra todas com um aviso.
 - Painel de legendas (`SubtitleSelectionOverlay`): no topo "Buscar legendas na internet", "Da memória da TV / pendrive", "Enviar do celular (QR)" (e "Usar o seletor de arquivos do sistema" só se `SystemSubtitlePicker.hasRealDocumentPicker`), depois estilo e a lista. Sem faixas: mensagem amigável e foco em Buscar; com faixas: foco na faixa selecionada.

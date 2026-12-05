@@ -79,6 +79,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -172,6 +173,12 @@ fun PlayerScreen(
     val uiState by viewModel.uiState.collectAsState()
     val postPlayRecommendationState by viewModel.postPlayRecommendationUiState.collectAsState()
     val effectiveAutoplayEnabled by viewModel.effectiveAutoplayEnabled.collectAsState(initial = false)
+    // Only isLive is needed at this level. Reading playbackTimeline.value here directly
+    // subscribed the whole PlayerScreen to the 500 ms position tick (two full
+    // recompositions per second during playback, 60-110 ms janks on the TCL C835).
+    // derivedStateOf invalidates this scope only when isLive itself changes.
+    val playbackTimelineState = viewModel.playbackTimeline.collectAsState()
+    val isLivePlayback by remember { derivedStateOf { playbackTimelineState.value.isLive } }
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     var subtitlePickerOpen by rememberSaveable { mutableStateOf(false) }
@@ -1115,7 +1122,7 @@ fun PlayerScreen(
             type = uiState.contentType,
             description = uiState.description,
             cast = uiState.castMembers,
-            showClock = !viewModel.playbackTimeline.collectAsState().value.isLive,
+            showClock = !isLivePlayback,
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(2.5f)
@@ -1573,7 +1580,7 @@ fun PlayerScreen(
                 !uiState.showLoadingOverlay && !uiState.showPauseOverlay &&
                 !uiState.showSubtitleDelayOverlay && !uiState.showSubtitleTimingDialog &&
                 !uiState.showMoreDialog &&
-                !viewModel.playbackTimeline.collectAsState().value.isLive,
+                !isLivePlayback,
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(150)),
             modifier = Modifier.align(Alignment.BottomCenter)
